@@ -34,7 +34,7 @@ A small **Go** server serves the game and keeps a shared high-score list.
   A one-way gate stops the ball rolling back into the lane.
 - **Playfield:** three or more pop bumpers, two slingshots, top rollover lanes, a bank of three drop targets, return lanes (inlanes) feeding the flippers, side outlanes and a central drain.
   Some tables add ramps, kick-out saucers, orbit lanes, **stand-up targets**, **spinners** and **toys**: a patrolling dragon you have to hit several times, a captive ball and a spinning vortex disc.
-- **Seven table layouts**, each with a different number and placement of flippers, bumpers, targets, lanes, ramps, toys and drains.
+- **Ten table layouts**, including three **premium** tables with more of everything, each with a different number and placement of flippers, bumpers, targets, lanes, ramps, toys and drains.
 - **Multiball:** by advancing multiball, or on some tables by **locking balls** in a lock saucer.
 - **Rules:** a configurable number of balls (3 by default), end-of-ball bonus with a multiplier, a target bank bonus, multiball with jackpots, ball save, extra ball, tilt, and a game-over screen.
 - **Background music:** a synthesized soundtrack that plays in a different key on each table, pauses with the game and speeds up during multiball. It has its own on/off button and volume.
@@ -104,6 +104,7 @@ The binary is self-contained, so you can copy it to another machine and run it t
 | Nudge left / up / right | Z / X / `/`      | –                                                     |
 | Start game      | Enter, 1                 | **Start game** button                                 |
 | Pause / resume  | P, Esc                   | Pause button in the top bar                           |
+| Back to menu (game over) | Esc             | **Main menu** button                                  |
 | Mute all sound  | M                        | Speaker button in the top bar                         |
 | Music on / off  | N                        | Music-note button in the top bar                      |
 | 2D / 3D view    | V                        | 2D/3D button in the top bar                           |
@@ -166,6 +167,11 @@ A steeper slope means more gravity and faster play. Shorter flippers leave a wid
 | **Dragon's Keep**   | 4 flippers, a patrolling **dragon** toy, a left orbit with a **spinner**, 2 stand-up groups, a right ramp and **ball-lock multiball** |
 | **Clockwork Observatory** | 3 flippers, a **captive ball**, a **vortex disc**, **two spinners** and 3 stand-up groups (9 targets) |
 | **Arcane Carnival** | 4 flippers, **two ramps** with spinners at their entrances, 2 stand-up groups and **ball-lock multiball** |
+| **Celestial Citadel** ★ | **3 ramps** (left, right and a centre ramp guarded by 4 drop targets), **6 bumpers**, 4 flippers, **3 spinners**, 5 top lanes, 2 stand-up groups, 2 saucers with ball lock, vortex |
+| **Leviathan Depths** ★ | 2 ramps, a **5-bumper reef**, 4 flippers, the **Kraken** (takes 6 hits), a **captive pearl**, 4 drop targets, 2 stand-up groups, 2 spinners, ball lock |
+| **Grand Arcanum** ★ | The ultimate machine: 2 ramps plus a right orbit, 5 bumpers, 4 flippers, **5 drop targets**, the **Golem**, a **captive orb**, a **vortex**, **3 spinners**, 2 stand-up groups, 2 saucers with ball lock |
+
+★ Premium tables (marked on the menu).
 
 ### Settings
 

@@ -419,6 +419,7 @@ export default function App() {
                   aria-pressed={t.id === settings.tableId}
                 >
                   <TablePreview layout={t} settings={settings} height={compact ? 120 : 150} />
+                  {t.tier === 'premium' && <span className="card-badge">Premium</span>}
                   <span className="card-name">{t.name}</span>
                   <span className="card-tag">{t.tagline}</span>
                   <span className="card-best">Best: {bestLocal(t.id, settings.difficulty).toLocaleString('en-US')}</span>

@@ -20,7 +20,7 @@ export interface Theme {
   /** Colour for rubber parts (slings, posts). */
   rubber: string;
   /** Pattern drawn on the playfield art. */
-  pattern: 'stars' | 'grid' | 'runes' | 'waves' | 'hex' | 'gears';
+  pattern: 'stars' | 'grid' | 'runes' | 'waves' | 'hex' | 'gears' | 'nebula';
 }
 
 export interface BumperDef extends Pt {
@@ -156,6 +156,8 @@ export interface TableLayout {
   standups?: StandupGroupDef[];
   spinners?: SpinnerDef[];
   toys?: ToyDef[];
+  /** "premium" tables are the big, feature-packed ones (badge in the menu). */
+  tier?: 'standard' | 'premium';
   /** Ball lock for multiball: qualifying shots light the lock, the lock saucer locks balls. */
   lock?: LockDef;
 }

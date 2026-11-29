@@ -1320,6 +1320,37 @@ function drawPattern(ctx: CanvasRenderingContext2D, pattern: string, neon: strin
       ctx.arc(cx, cy, r * 0.35, 0, Math.PI * 2);
       ctx.stroke();
     }
+  } else if (pattern === 'nebula') {
+    // soft colour clouds with a sprinkle of stars
+    for (let i = 0; i < 9; i++) {
+      const x = rnd() * TABLE_W;
+      const y = rnd() * TABLE_H;
+      const r = 3 + rnd() * 6;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, hexA(i % 2 ? neon : accent, 0.13));
+      g.addColorStop(1, hexA(i % 2 ? neon : accent, 0));
+      ctx.fillStyle = g;
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    for (let i = 0; i < 200; i++) {
+      ctx.fillStyle = hexA('#ffffff', 0.15 + rnd() * 0.5);
+      ctx.beginPath();
+      ctx.arc(rnd() * TABLE_W, rnd() * TABLE_H, 0.02 + rnd() * 0.05, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.strokeStyle = hexA(neon, 0.1);
+    ctx.lineWidth = 0.05;
+    for (let i = 0; i < 4; i++) {
+      ctx.beginPath();
+      const cx = rnd() * TABLE_W;
+      const cy = rnd() * TABLE_H;
+      for (let k = 0; k < 60; k++) {
+        const a = k * 0.25;
+        const rr = 0.3 + k * 0.08;
+        ctx[k ? 'lineTo' : 'moveTo'](cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
+      }
+      ctx.stroke();
+    }
   } else {
     // runes
     ctx.strokeStyle = hexA(neon, 0.13);

@@ -144,6 +144,9 @@ const LEFT_RAMP: Pt[] = [
   v(2.6, 25.6),
 ];
 
+/** A short ramp straight up the middle that drops the ball out at the top, into the upper playfield. */
+const CENTER_RAMP: Pt[] = [v(9.6, 21.1), v(9.65, 17.5), v(9.85, 13.5), v(9.75, 10.0), v(9.6, 7.5)];
+
 const LEFT_ORBIT: Pt[] = [v(2.5, 9.6), v(2.5, 16), v(3.2, 18.2)];
 
 const RIGHT_RAMP: Pt[] = LEFT_RAMP.map((p) => mirror(p)).map((p, i) => (i >= 6 ? v(p.x - 0.0, p.y) : p));
@@ -399,6 +402,171 @@ export const TABLES: TableLayout[] = [
     spinners: [
       { x: 4.7, y: 19.7, angle: 0, width: 1.5 },
       { x: 14.5, y: 19.7, angle: 0, width: 1.5 },
+    ],
+  },
+  // ------------------------------------------------------------------ premium tables
+  {
+    id: 'celestial-citadel',
+    name: 'Celestial Citadel',
+    tagline: 'Three ramps, six bumpers, four flippers, three spinners and ball-lock multiball.',
+    tier: 'premium',
+    theme: {
+      fieldTop: '#0b1a3a',
+      fieldBottom: '#02050f',
+      neon: '#8ec5ff',
+      accent: '#ffd86b',
+      glow: '#ff7ad9',
+      rubber: '#eef4ff',
+      pattern: 'stars',
+    },
+    lower: { flipperGap: 1.35, outlaneWidth: 1.7, inlaneWidth: 1.4, flipperY: 36, deflectorY: 18.5 },
+    bumpers: [
+      { x: 7.2, y: 9.0, r: 0.72 },
+      { x: 7.2, y: 11.8, r: 0.72 },
+      { x: 7.2, y: 14.6, r: 0.72 },
+      { x: 12.0, y: 9.0, r: 0.72 },
+      { x: 12.0, y: 11.8, r: 0.72 },
+      { x: 12.0, y: 14.6, r: 0.72 },
+    ],
+    // four drop targets guard the centre ramp
+    targetBank: { targets: [v(7.65, 23.4), v(8.95, 23.4), v(10.25, 23.4), v(11.55, 23.4)], angle: 0 },
+    topLanes: { xs: [5.8, 7.7, 9.6, 11.5, 13.4], y: 3.0, length: 2.2 },
+    ramps: [
+      { path: LEFT_RAMP, width: 1.6, label: 'NOVA' },
+      { path: CENTER_RAMP, width: 1.5, label: 'ZENITH' },
+      { path: RIGHT_RAMP, width: 1.6, label: 'ORBIT' },
+    ],
+    saucers: [
+      { x: 7.2, y: 18.2, ejectAngle: 1.0, ejectSpeed: 24 },
+      { x: 12.0, y: 18.2, ejectAngle: Math.PI - 1.0, ejectSpeed: 24 },
+    ],
+    lock: { saucer: 0 },
+    walls: [],
+    posts: [],
+    upperFlippers: [
+      { x: 4.6, y: 25.6, side: 'left', length: 1.9 },
+      { x: 14.6, y: 25.6, side: 'right', length: 1.9 },
+    ],
+    standups: [
+      { targets: [v(4.4, 7.4), v(5.5, 7.08), v(6.6, 6.76)], angle: -0.29, label: 'SUN' },
+      { targets: [v(12.6, 6.76), v(13.7, 7.08), v(14.8, 7.4)], angle: 0.29, label: 'MOON' },
+    ],
+    spinners: [
+      { x: 4.7, y: 19.7, angle: 0, width: 1.5 },
+      { x: 9.6, y: 21.8, angle: 0, width: 1.4 },
+      { x: 14.5, y: 19.7, angle: 0, width: 1.5 },
+    ],
+    toys: [{ kind: 'vortex', x: 9.6, y: 6.2, r: 0.9, strength: 40 }],
+  },
+  {
+    id: 'leviathan-depths',
+    name: 'Leviathan Depths',
+    tagline: 'A kraken that fights back, a captive pearl, two ramps and a five-bumper reef.',
+    tier: 'premium',
+    theme: {
+      fieldTop: '#012a2e',
+      fieldBottom: '#000a0c',
+      neon: '#2ff3d0',
+      accent: '#ff8a5c',
+      glow: '#38a3ff',
+      rubber: '#d9fff7',
+      pattern: 'waves',
+    },
+    lower: { flipperGap: 1.4, outlaneWidth: 1.7, inlaneWidth: 1.4, flipperY: 36, deflectorY: 18.5 },
+    bumpers: [
+      { x: 10.9, y: 7.7, r: 0.7 },
+      { x: 12.6, y: 8.9, r: 0.7 },
+      { x: 12.0, y: 10.9, r: 0.7 },
+      { x: 9.8, y: 10.9, r: 0.7 },
+      { x: 9.2, y: 8.9, r: 0.7 },
+    ],
+    targetBank: { targets: [v(7.65, 20.8), v(8.95, 20.8), v(10.25, 20.8), v(11.55, 20.8)], angle: 0 },
+    topLanes: { xs: [7.0, 9.2, 11.4, 13.6], y: 3.0, length: 2.2 },
+    ramps: [
+      { path: LEFT_RAMP, width: 1.6, label: 'ABYSS' },
+      { path: RIGHT_RAMP, width: 1.6, label: 'TIDE' },
+    ],
+    saucers: [{ x: 9.4, y: 14.4, ejectAngle: Math.PI / 2 + 0.25, ejectSpeed: 22 }],
+    lock: { saucer: 0 },
+    walls: [
+      // captive pearl channel (left wall, slanted roof) and its right wall
+      { points: [v(6.9, 17.6), v(6.9, 12.4), v(8.28, 11.6)], thickness: 0.3 },
+      { points: [v(8.28, 11.6), v(8.28, 18.4)], thickness: 0.3 },
+    ],
+    posts: [],
+    upperFlippers: [
+      { x: 6.0, y: 23.6, side: 'left', length: 2.1 },
+      { x: 13.2, y: 23.6, side: 'right', length: 2.1 },
+    ],
+    standups: [
+      { targets: [v(16.0, 9.6), v(16.0, 11.0), v(16.0, 12.4)], angle: -Math.PI / 2, label: 'PEARL' },
+      { targets: [v(6.2, 7.1), v(7.3, 7.42), v(8.4, 7.74)], angle: 0.29, label: 'CORAL' },
+    ],
+    spinners: [
+      { x: 4.7, y: 19.7, angle: 0, width: 1.5 },
+      { x: 14.5, y: 19.7, angle: 0, width: 1.5 },
+    ],
+    toys: [
+      { kind: 'captive', x: 7.59, y: 17.0, travel: 4.3 },
+      { kind: 'bash', x: 11.8, y: 17.2, axis: 0, range: 1.3, period: 3.6, hitsToDefeat: 6, name: 'KRAKEN' },
+    ],
+  },
+  {
+    id: 'grand-arcanum',
+    name: 'Grand Arcanum',
+    tagline: 'The ultimate machine: golem, captive orb, vortex, ramps, orbit and five drop targets.',
+    tier: 'premium',
+    theme: {
+      fieldTop: '#220a3d',
+      fieldBottom: '#07020f',
+      neon: '#c48bff',
+      accent: '#ffd24a',
+      glow: '#41e6ff',
+      rubber: '#fff3d1',
+      pattern: 'nebula',
+    },
+    lower: { flipperGap: 1.35, outlaneWidth: 1.7, inlaneWidth: 1.4, flipperY: 36, deflectorY: 18.5 },
+    bumpers: [
+      { x: 7.1, y: 9.4, r: 0.8 },
+      { x: 7.1, y: 12.6, r: 0.8 },
+      { x: 11.5, y: 9.2, r: 0.8 },
+      { x: 13.6, y: 9.8, r: 0.8 },
+      { x: 12.5, y: 12.2, r: 0.8 },
+    ],
+    targetBank: { targets: [v(7.1, 22.8), v(8.35, 22.8), v(9.6, 22.8), v(10.85, 22.8), v(12.1, 22.8)], angle: 0 },
+    topLanes: { xs: [6.4, 8.5, 10.7, 12.8], y: 3.0, length: 2.2 },
+    ramps: [
+      { path: LEFT_RAMP, width: 1.6, label: 'SPELL' },
+      { path: [v(9.6, 21.0), ...CENTER_RAMP.slice(1)], width: 1.5, label: 'ARCANUM' },
+    ],
+    saucers: [
+      { x: 6.8, y: 19.6, ejectAngle: 0.9, ejectSpeed: 24 },
+      { x: 12.4, y: 19.6, ejectAngle: Math.PI - 0.9, ejectSpeed: 24 },
+    ],
+    lock: { saucer: 1 },
+    walls: [
+      // right orbit wall doubles as the captive-orb channel wall
+      { points: [v(16.9, 9.6), v(16.9, 18.4)], thickness: 0.3 },
+      { points: [v(15.52, 17.6), v(15.52, 11.4), v(16.9, 10.6)], thickness: 0.3 },
+    ],
+    posts: [],
+    upperFlippers: [
+      { x: 4.3, y: 25.2, side: 'left', length: 1.9 },
+      { x: 14.9, y: 25.2, side: 'right', length: 1.9 },
+    ],
+    standups: [
+      { targets: [v(6.6, 15.8), v(7.7, 15.48), v(8.8, 15.16)], angle: -0.29, label: 'RUNE' },
+      { targets: [v(11.4, 7.0), v(12.5, 7.32), v(13.6, 7.64)], angle: 0.29, label: 'STAR' },
+    ],
+    spinners: [
+      { x: 4.7, y: 19.7, angle: 0, width: 1.5 },
+      { x: 9.6, y: 21.7, angle: 0, width: 1.4 },
+      { x: 17.92, y: 13.0, angle: 0, width: 1.85 },
+    ],
+    toys: [
+      { kind: 'captive', x: 16.21, y: 17.0, travel: 5.3 },
+      { kind: 'bash', x: 12.5, y: 16.4, axis: 0, range: 1.2, period: 4.0, hitsToDefeat: 6, name: 'GOLEM' },
+      { kind: 'vortex', x: 9.6, y: 6.3, r: 1.0, strength: 42 },
     ],
   },
 ];
