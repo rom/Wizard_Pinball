@@ -1,5 +1,7 @@
 import type { SoundName } from './engine';
 import { Music } from './music';
+import { songFor } from './songs';
+import type { Song } from './songs';
 
 type Ctx = AudioContext;
 
@@ -16,7 +18,7 @@ export class SoundFx {
   private music: Music | null = null;
   private musicWanted = false;
   private musicIntensity = 1;
-  private musicKey = 0;
+  private musicSong: Song = songFor('');
   muted = false;
   volume = 0.7;
   musicEnabled = true;
@@ -81,15 +83,20 @@ export class SoundFx {
     this.music?.setIntensity(level);
   }
 
-  setMusicKey(semitones: number): void {
-    this.musicKey = semitones;
-    this.music?.setKey(semitones);
+  /** Each table has its own tune. */
+  setMusicSong(tableId: string): void {
+    this.musicSong = songFor(tableId);
+    this.music?.setSong(this.musicSong);
+  }
+
+  get musicTitle(): string {
+    return this.musicSong.title;
   }
 
   private syncMusic(): void {
     const m = this.music;
     if (!m) return;
-    m.setKey(this.musicKey);
+    m.setSong(this.musicSong);
     m.setIntensity(this.musicIntensity);
     m.setVolume(this.musicVolume, this.musicEnabled);
     if (this.musicWanted && this.musicEnabled) m.start();

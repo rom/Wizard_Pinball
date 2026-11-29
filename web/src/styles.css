@@ -972,6 +972,12 @@ button {
   min-height: 2.4em;
 }
 
+.card-tune {
+  font-size: 12px;
+  font-style: italic;
+  color: var(--card-neon);
+}
+
 .card-best {
   font-size: 12px;
   font-weight: 700;
