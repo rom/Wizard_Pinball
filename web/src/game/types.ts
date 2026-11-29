@@ -202,6 +202,19 @@ export interface Settings {
   view: '2d' | '3d';
   /** Look of the 3D view. */
   style3d: 'realistic' | 'arcade';
+  /** 3D rendering quality; 'auto' starts high and steps down if the frame rate is low. */
+  quality3d: 'auto' | 'low' | 'medium' | 'high';
+  showFps: boolean;
+  // accessibility
+  /** No screen/camera shake, strobes or particle bursts. */
+  reduceMotion: boolean;
+  /** Bolder outlines and a highlight ring around the ball. */
+  highContrast: boolean;
+  largeText: boolean;
+  /** Announce balls, turns and big events to screen readers. */
+  announce: boolean;
+  /** Let the table play itself on the menu after a short idle. */
+  attractMode: boolean;
   musicEnabled: boolean;
   musicVolume: number; // 0..1
   showTouchHints: boolean;

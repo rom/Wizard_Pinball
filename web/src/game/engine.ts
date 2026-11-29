@@ -181,6 +181,8 @@ export interface HudSnapshot {
   multiballProgress: number;
   multiballTrigger: number;
   ballInShooter: boolean;
+  /** Attract-mode demo game in progress. */
+  demo: boolean;
   /** '1'/'0' per top lane, per drop target. */
   lanesLit: string;
   targetsDown: string;
@@ -348,7 +350,15 @@ export class PinballEngine {
   constructor(layout: TableLayout, settings: Settings, hooks: EngineHooks, seed = Date.now()) {
     this.layout = layout;
     this.settings = settings;
-    this.hooks = hooks;
+    // the attract-mode demo game is silent and never reports a game over
+    this.hooks = {
+      sound: (n, v) => {
+        if (!this.demo) hooks.sound(n, v);
+      },
+      gameOver: (scores) => {
+        if (!this.demo) hooks.gameOver?.(scores);
+      },
+    };
     this.rng = mulberry32(seed);
     this.preset = DIFFICULTY_PRESETS[settings.difficulty];
     this.lower = buildLower(layout.lower, this.preset.flipperLengthScale);
@@ -651,7 +661,20 @@ export class PinballEngine {
 
   // ------------------------------------------------------------------ game flow
   /** Start (or restart) a game cleanly. */
+  /** Attract mode: a silent self-running demo game (driven by an auto-player). */
+  demo = false;
+
+  startDemo(): void {
+    this.resetGame(1, true);
+    this.messages = [];
+  }
+
   startGame(playerCount = this.settings.players ?? 1): void {
+    this.resetGame(playerCount, false);
+  }
+
+  private resetGame(playerCount: number, demo: boolean): void {
+    this.demo = demo;
     for (const b of [...this.balls]) this.removeBall(b);
     const n = Math.max(1, Math.min(4, Math.round(playerCount)));
     this.players = Array.from({ length: n }, () => this.freshPlayer());
@@ -859,6 +882,12 @@ export class PinballEngine {
     }
     if (me) me.ballsPlayed = Math.max(me.ballsPlayed, this.ballNumber);
     this.saveProgress();
+    if (this.demo) {
+      // the demo never ends: serve another ball
+      this.phase = 'playing';
+      this.newBall();
+      return;
+    }
     const next = this.nextPlayer();
     if (next < 0) return this.gameOver();
     this.loadProgress(next);
@@ -1720,6 +1749,7 @@ export class PinballEngine {
       multiballProgress: this.multiballProgress,
       multiballTrigger: this.settings.multiballTrigger,
       ballInShooter: this.shooterOccupied(),
+      demo: this.demo,
       lanesLit: this.lanes.map((l) => (l ? '1' : '0')).join(''),
       targetsDown: this.targetsDown.map((d) => (d ? '1' : '0')).join(''),
       bankCompletions: this.bankCompletions,

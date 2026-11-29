@@ -21,7 +21,11 @@ A small **Go** server serves the game and keeps a shared high-score list.
   - **Realistic** style: wood cabinet, chrome rails, a reflective chrome ball and soft shadows.
   - **Arcade** style: black cabinet, neon edges and a bloom glow.
   - Ramps rise above the playfield, drop targets sink, bumper skirts snap, spinners turn and the dragon patrols.
-  - Press **V** (or the 2D/3D button) to switch to the classic **2D** top-down view at any time; the game carries on unaffected.
+  - Choose **3D or 2D** (and the 3D style) right on the main menu, or press **V** (or the 2D/3D button) to switch at any time; the game carries on unaffected.
+  - **3D quality:** Low, Medium, High or **Auto**. Auto starts high and steps down if the frame rate stays under 45 FPS during play. If even Low is too slow, it offers to switch to 2D. An optional FPS counter shows how it is doing.
+- **Online multiplayer:** create a room and share its 5-letter code or invite link. Up to 4 players on their own devices play the same table at the same time, with a live scoreboard; the highest score wins.
+- **Attract mode:** like an arcade machine, the table plays a silent demo game behind the menu. After 20 seconds without input it goes full screen with "Press Start".
+- **Accessibility:** reduce motion (no shake, strobes or particle bursts; follows the system setting), high contrast (a yellow ring around the ball, stronger outlines), larger text, screen-reader announcements, full keyboard use with focus kept inside dialogs, and remappable keys.
 - **Physics:** gravity (table slope), momentum, bouncing, friction and rolling resistance.
   The flippers are driven by angular velocity, so a moving flipper really hits the ball.
   Balls use continuous collision detection (bullet mode, 240 Hz fixed time step), so fast balls cannot pass through walls or flippers.
@@ -36,7 +40,7 @@ A small **Go** server serves the game and keeps a shared high-score list.
 - **Background music:** a synthesized soundtrack that plays in a different key on each table, pauses with the game and speeds up during multiball. It has its own on/off button and volume.
 - **Feedback:** synthesized sound effects (no audio files), flashing lamps and inserts, a dot-matrix-style score display, floating score pop-ups, particles, and bumper and slingshot animations.
 - **1–4 players** taking alternating turns, like a real machine: each player has their own score, balls, extra balls and table progress (lit lanes, dropped targets, locks…), and the game-over screen names the winner.
-- **High scores:** saved on this device (localStorage) and on the server. Every player who makes the list enters a name.
+- **High scores:** saved on this device (localStorage) and on the server. Every player who makes the list enters a name. The server list is protected against casually faked scores (see below).
 - **Settings:** six difficulty levels, rules and scoring, balls per game, multiball, bonuses, game-over (tilt) conditions, key remapping, and sound.
 - **Pause** freezes everything. Resuming never causes a physics jump.
 - Works with a keyboard, mouse or touch screen. Tested in Chrome; built to run in current Chrome and Safari.
@@ -167,13 +171,24 @@ A steeper slope means more gravity and faster play. Shorter flippers leave a wid
 
 Open **Settings** (gear icon) from the menu or while paused.
 
-- **Display:** 3D (fixed camera) or 2D (top-down), and the 3D style (realistic or arcade).
+- **Display:** 3D (fixed camera) or 2D (top-down), the 3D style (realistic or arcade), 3D quality (auto / low / medium / high) and an FPS counter.
 - **Gameplay:** table, difficulty, players (1–4), balls per game (1–9), ball save, plunger power, touch hints.
 - **Rules & scoring:** multiball on/off, number of balls (2–4), shots needed to start it, end-of-ball bonus, target bank bonus value, maximum bonus multiplier, extra-ball score, tilt penalty (off / lose ball / end game).
 - **Controls:** remap every action, two keys each.
 - **Sound:** mute, sound-effect volume, background music on/off and music volume.
+- **Accessibility:** reduce motion, high contrast, larger text, screen-reader announcements and attract mode on/off.
 
 Settings, local high scores and your player name are stored in the browser (localStorage).
+
+### Online matches
+
+1. Click **Play online** on the main menu and enter your name.
+2. **Create a room.** It uses your current table, difficulty and balls-per-game. Share the 5-letter **room code** or click **Copy invite link**. Opening the link (`…/?room=ABCDE`) fills in the code.
+3. Friends choose **Join a room** and enter the code. The lobby shows who is in and connected. Up to 4 players can join.
+4. The host clicks **Start match**. After a 3-second countdown everybody plays the same table at the same time on their own device.
+5. The backbox shows a **live scoreboard** with everybody's score and ball. When everyone has finished, the game-over screen shows the final standings with the winner starred. A player who leaves keeps the score they had.
+
+Rooms live in the server's memory and disappear after 30 minutes without activity. All players need to reach the same server, so start it with `-addr 0.0.0.0` (or host it publicly) to play across devices.
 
 ### High scores
 
@@ -181,6 +196,16 @@ Settings, local high scores and your player name are stored in the browser (loca
 - **Server hall of fame:** the top 10 per table and difficulty, stored by the Go server in `data/highscores.json` (configurable with `-data`).
 
 Both lists are shown on the game-over screen and in **High scores** (trophy icon).
+
+**How the server list is protected.**
+- **Game sessions:** when a real game starts (not the attract demo), the browser asks the server for a one-time game session. A score is only accepted with a valid session that:
+  - is for the same table and difficulty;
+  - has not been used yet for that player;
+  - is less than 6 hours old.
+- **Plausibility:** the score must be believable for the time that has passed since the session was issued. Games shorter than 5 seconds are refused, and there is a generous points-per-second ceiling per difficulty.
+- **Rate limits:** new games and score submissions are limited per IP address.
+
+This stops scores typed into the browser console or sent with `curl`, as well as replayed submissions. It **cannot** stop someone who automates the real game in a browser; that would require the server to re-simulate every game. Sessions are kept in memory, so scores from games started before a server restart are saved on the device only.
 
 ## Development
 
@@ -206,7 +231,9 @@ Other targets:
 
 ```text
 main.go                    Go server: flags, static files, graceful shutdown
-internal/scores/           High-score store (JSON file, atomic writes) + HTTP API
+internal/scores/           High-score store (JSON file, atomic writes), game sessions, HTTP API
+internal/rooms/            Online match rooms (in memory) + server-sent event stream
+internal/ratelimit/        Per-IP token-bucket rate limiter
 web/static.go              Embeds web/dist into the binary
 web/src/game/engine.ts     Physics world (planck.js) and game rules
 web/src/game/tables.ts     Table layouts + generator for flippers/slings/lanes
@@ -215,7 +242,8 @@ web/src/game/renderer3d.ts 3D renderer (three.js, loaded on demand): fixed camer
 web/src/ui/Logo.tsx        Logotype (SVG); web/public/favicon.svg is the emblem / favicon
 web/src/game/audio.ts      Web Audio synthesized sound effects
 web/src/game/music.ts      Procedural background music (scheduled synth track)
-web/src/game/controller.ts Game loop, keyboard / touch input, pause handling
+web/src/game/controller.ts Game loop, input, pause, FPS monitor / auto 3D quality, attract-mode auto-player
+web/src/game/online.ts     Online match client (REST + EventSource)
 web/src/ui/                React UI: backbox, menus, settings, high scores
 web/src/game/__tests__/    Headless simulation tests
 ```
@@ -225,7 +253,15 @@ web/src/game/__tests__/    Headless simulation tests
 | Method | Path | Body / query | Response |
 | ------ | ---- | ------------ | -------- |
 | `GET`  | `/api/highscores?table=wizards-tower&difficulty=normal` | – | `{ table, difficulty, entries: [{ name, score, table, difficulty, date }] }` |
-| `POST` | `/api/highscores` | `{ name, score, table, difficulty }` | `{ rank, entries }` (`rank` is -1 if the score did not make the list) |
+| `POST` | `/api/sessions` | `{ table, difficulty, players }` | `{ session }` – one-time game session |
+| `POST` | `/api/highscores` | `{ name, score, table, difficulty, session, player }` | `{ rank, entries }` (`rank` is -1 if the score did not make the list); `403` if the session is missing, used, expired or the score is implausible; `429` when rate-limited |
+| `POST` | `/api/rooms` | `{ name, table, difficulty, balls }` | `{ playerId, token, room }` |
+| `POST` | `/api/rooms/{code}/join` | `{ name }` | `{ playerId, token, room }` |
+| `POST` | `/api/rooms/{code}/start` | `{ token }` | room (host only, at least 2 players) |
+| `POST` | `/api/rooms/{code}/progress` | `{ token, score, ball, done }` | `204`; scores must never decrease and must be plausible |
+| `POST` | `/api/rooms/{code}/leave` | `{ token }` | `204` |
+| `GET`  | `/api/rooms/{code}` | – | room: `{ code, table, difficulty, balls, status, hostId, players: [{ id, name, score, ball, done, connected, left }], startAt, serverNow }` |
+| `GET`  | `/api/rooms/{code}/events?token=…` | – | `text/event-stream`: an `event: room` with the room JSON on every change |
 | `GET`  | `/api/health` | – | `{ "status": "ok" }` |
 
 Names are cleaned (letters, digits, ` _.-!`, at most 12 characters). Table ids and difficulties are validated.

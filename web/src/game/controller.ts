@@ -3,7 +3,8 @@ import { PinballEngine } from './engine';
 import type { HudSnapshot } from './engine';
 import { PF_RIGHT, TABLE_H, TABLE_W } from './geometry';
 import { Renderer } from './renderer';
-import type { Renderer3D, Style3D } from './renderer3d';
+import type { Quality3D, Renderer3D, Style3D } from './renderer3d';
+import { startSession } from './highscores';
 import { TABLES, getTable } from './tables';
 import type { Action, Pt, Settings } from './types';
 
@@ -40,6 +41,22 @@ export class GameController {
   /** Set when the 3D view could not start (no WebGL). */
   view3dError: string | null = null;
   onViewChanged: (() => void) | null = null;
+
+  // frame-rate monitoring (drives 'auto' 3D quality)
+  /** Frames per second over the last second. */
+  fps = 0;
+  /** Quality chosen by 'auto' (remembered between visits). */
+  autoQuality: Quality3D = loadAutoQuality();
+  /** Set when even low 3D quality is too slow: the UI suggests 2D. */
+  suggest2D = false;
+  fpsEl: HTMLElement | null = null;
+  /** Called on any key or tap while the attract demo runs (the UI shows the menu again). */
+  onDemoInterrupt: (() => void) | null = null;
+  private demoFlip: Record<'left' | 'right', number> = { left: -1, right: -1 };
+  private demoPlungeUntil = -1;
+  private fpsFrames = 0;
+  private fpsWindowStart = 0;
+  private slowSeconds = 0;
   private raf = 0;
   private lastTs: number | null = null;
   private listeners = new Set<Listener>();
@@ -54,6 +71,8 @@ export class GameController {
   /** Called when the controller itself changes a setting (mute / music keys). */
   onSettingsChanged: ((s: Settings) => void) | null = null;
   private musicOn = false;
+  /** Server game session for the current game (needed to submit online high scores). */
+  sessionId: Promise<string | null> = Promise.resolve(null);
 
   constructor(settings: Settings) {
     this.settings = settings;
@@ -135,12 +154,14 @@ export class GameController {
     // keep showing 2D until three.js has loaded
     if (!this.renderer && this.canvas) use(new Renderer(this.canvas, engine), '2d');
     const style: Style3D = this.settings.style3d;
+    const quality = this.effectiveQuality;
+    this.slowSeconds = 0;
     void load3D()
       .then((mod) => {
         if (gen !== this.rendererGen || !this.canvas3d) return;
         let r: Renderer3D;
         try {
-          r = new mod.Renderer3D(this.canvas3d, engine, style);
+          r = new mod.Renderer3D(this.canvas3d, engine, style, quality);
         } catch (err) {
           throw err instanceof Error ? err : new Error(String(err));
         }
@@ -154,10 +175,51 @@ export class GameController {
       });
   }
 
+  /** The 3D quality actually in use. */
+  get effectiveQuality(): Quality3D {
+    return this.settings.quality3d === 'auto' ? this.autoQuality : this.settings.quality3d;
+  }
+
+  /**
+   * Count frames; once a second check whether 3D keeps up. On 'auto', a few slow
+   * seconds of actual play step the quality down (high → medium → low); if low is
+   * still too slow the UI suggests the 2D view.
+   */
+  private monitorFps(ts: number): void {
+    this.fpsFrames++;
+    if (this.fpsWindowStart === 0) this.fpsWindowStart = ts;
+    const span = ts - this.fpsWindowStart;
+    if (span < 1000) return;
+    this.fps = Math.round((this.fpsFrames * 1000) / span);
+    this.fpsFrames = 0;
+    this.fpsWindowStart = ts;
+    if (this.fpsEl) this.fpsEl.textContent = `${this.fps} FPS · ${this.activeView.toUpperCase()}${this.activeView === '3d' ? ` ${this.effectiveQuality}` : ''}`;
+    const e = this.engine;
+    const playing = (e.phase === 'playing' || e.phase === 'bonus') && !e.paused && !document.hidden;
+    if (this.activeView !== '3d' || !playing) {
+      this.slowSeconds = 0;
+      return;
+    }
+    if (this.fps < 45) this.slowSeconds++;
+    else this.slowSeconds = Math.max(0, this.slowSeconds - 1);
+    if (this.slowSeconds < 3) return;
+    this.slowSeconds = 0;
+    if (this.settings.quality3d === 'auto' && this.autoQuality !== 'low') {
+      this.autoQuality = this.autoQuality === 'high' ? 'medium' : 'low';
+      saveAutoQuality(this.autoQuality);
+      this.createRenderer();
+    } else if (this.effectiveQuality === 'low' && this.fps < 30 && !this.suggest2D) {
+      this.suggest2D = true;
+      this.onViewChanged?.();
+    }
+  }
+
   private frame = (ts: number) => {
     this.raf = requestAnimationFrame(this.frame);
+    this.monitorFps(ts);
     const dt = this.lastTs === null ? 0 : Math.min(0.05, (ts - this.lastTs) / 1000);
     this.lastTs = ts;
+    if (this.engine.demo) this.demoPlayer();
     this.engine.update(dt);
     this.updateMusic();
     try {
@@ -175,10 +237,64 @@ export class GameController {
     this.publish();
   };
 
+  // ------------------------------------------------------------- attract mode
+  startDemo(): void {
+    if (this.engine.demo) return;
+    this.held.clear();
+    this.engine.startDemo();
+    this.demoPlungeUntil = -1;
+    this.publish();
+  }
+
+  stopDemo(): void {
+    if (!this.engine.demo) return;
+    this.resetTable();
+  }
+
+  /** A simple auto-player for the demo: plunges, and flips when a ball comes down near a flipper. */
+  private demoPlayer(): void {
+    const e = this.engine;
+    const t = e.time;
+    if (e.snapshot().ballInShooter && !e.plungerHeld && this.demoPlungeUntil < 0) {
+      e.setPlunger(true);
+      this.demoPlungeUntil = t + 0.55 + Math.random() * 0.5;
+    }
+    if (this.demoPlungeUntil > 0 && t >= this.demoPlungeUntil) {
+      e.setPlunger(false);
+      this.demoPlungeUntil = -1;
+    }
+    for (const side of ['left', 'right'] as const) {
+      const pressedUntil = this.demoFlip[side];
+      if (pressedUntil > 0) {
+        if (t >= pressedUntil) {
+          e.setFlipper(side, false);
+          this.demoFlip[side] = -(t + 0.2); // short cool-down
+        }
+        continue;
+      }
+      if (pressedUntil < -1 && t < -pressedUntil) continue;
+      const near = e.balls.some((b) => {
+        if (!b.alive || b.layer !== 'floor') return false;
+        const p = b.body.getPosition();
+        const v = b.body.getLinearVelocity();
+        return e.flippers.some((f) => {
+          if (f.geom.side !== side) return false;
+          const a = f.body.getAngle();
+          const mid = { x: f.geom.pivot.x + Math.cos(a) * (side === 'left' ? 1 : -1) * f.geom.length * 0.6, y: f.geom.pivot.y + Math.sin(a) * (side === 'left' ? 1 : -1) * f.geom.length * 0.6 };
+          return Math.hypot(p.x - mid.x, p.y - mid.y) < 1.6 && v.y > -2;
+        });
+      });
+      if (near) {
+        e.setFlipper(side, true);
+        this.demoFlip[side] = t + 0.16;
+      }
+    }
+  }
+
   /** Music plays during a game, pauses with the game and gets more intense in multiball. */
   private updateMusic(): void {
     const e = this.engine;
-    const want = (e.phase === 'playing' || e.phase === 'bonus') && !e.paused;
+    const want = (e.phase === 'playing' || e.phase === 'bonus') && !e.paused && !e.demo;
     if (want !== this.musicOn) {
       this.musicOn = want;
       if (want) this.sound.playMusic();
@@ -211,10 +327,12 @@ export class GameController {
   }
 
   // ------------------------------------------------------------- commands
-  startGame(): void {
+  /** Start a game; `players` overrides the setting (online matches are always single-player locally). */
+  startGame(players?: number): void {
     this.sound.unlock();
     this.held.clear();
-    this.engine.startGame();
+    this.engine.startGame(players);
+    this.sessionId = startSession(this.settings.tableId, this.settings.difficulty, this.engine.playerCount);
     this.sound.playMusic(true);
     this.musicOn = true;
     this.lastTs = null;
@@ -222,7 +340,7 @@ export class GameController {
   }
 
   setPaused(p: boolean): void {
-    if (this.engine.phase === 'attract' || this.engine.phase === 'gameOver') p = false;
+    if (this.engine.phase === 'attract' || this.engine.phase === 'gameOver' || this.engine.demo) p = false;
     this.engine.setPaused(p);
     this.held.clear();
     // Discard the time spent paused: the next frame advances by 0.
@@ -251,6 +369,7 @@ export class GameController {
   }
 
   setView(view: '2d' | '3d'): void {
+    if (view === '2d') this.suggest2D = false;
     this.settings = { ...this.settings, view };
     this.engine.settings.view = view;
     this.createRenderer();
@@ -260,7 +379,8 @@ export class GameController {
   /** Apply new settings. Table or difficulty changes rebuild the table (and end any game). */
   applySettings(next: Settings): void {
     const rebuild = next.tableId !== this.settings.tableId || next.difficulty !== this.settings.difficulty;
-    const newView = next.view !== this.settings.view || next.style3d !== this.settings.style3d;
+    const newView = next.view !== this.settings.view || next.style3d !== this.settings.style3d || next.quality3d !== this.settings.quality3d;
+    if (next.quality3d !== this.settings.quality3d) this.suggest2D = false;
     this.settings = next;
     this.sound.setMuted(next.muted);
     this.sound.setVolume(next.volume);
@@ -294,6 +414,16 @@ export class GameController {
 
   private press(action: Action, down: boolean): void {
     const e = this.engine;
+    if (e.demo) {
+      // the demo plays itself: start begins a real game, anything else brings back the menu
+      if (down && action === 'start') {
+        if (this.onStartRequest) this.onStartRequest();
+        else this.startGame();
+      } else if (down && action !== 'mute' && action !== 'music' && action !== 'view') this.onDemoInterrupt?.();
+      if (action === 'mute' || action === 'music' || action === 'view') {
+        /* handled below */
+      } else return;
+    }
     const wasDown = this.held.has(action);
     if (down) this.held.add(action);
     else this.held.delete(action);
@@ -318,7 +448,7 @@ export class GameController {
         if (edge) e.nudge('up');
         break;
       case 'start':
-        if (edge && !e.paused && (e.phase === 'attract' || e.phase === 'gameOver')) {
+        if (edge && !e.paused && (e.phase === 'attract' || e.phase === 'gameOver' || e.demo)) {
           if (this.onStartRequest) this.onStartRequest();
           else this.startGame();
         }
@@ -367,7 +497,7 @@ export class GameController {
 
   private onBlur = () => {
     this.releaseAll();
-    if (this.engine.phase === 'playing' && !this.engine.paused) {
+    if (this.engine.phase === 'playing' && !this.engine.paused && !this.engine.demo) {
       this.setPaused(true);
       this.onUserPause?.();
     }
@@ -397,6 +527,10 @@ export class GameController {
       y = ((ev.clientY - r.top) / r.height) * TABLE_H;
     }
     let action: Action;
+    if (this.engine.demo) {
+      this.onDemoInterrupt?.();
+      return;
+    }
     if (this.engine.phase === 'attract' || this.engine.phase === 'gameOver') return;
     if ((x > PF_RIGHT - 0.6 && y > 22) || (this.hud.ballInShooter && y > 38 && x > TABLE_W * 0.75)) action = 'plunger';
     else action = x < TABLE_W / 2 ? 'leftFlipper' : 'rightFlipper';
@@ -420,5 +554,27 @@ export class GameController {
   virtualPress(action: Action, down: boolean): void {
     this.sound.unlock();
     this.press(action, down);
+  }
+}
+
+const AUTO_QUALITY_KEY = 'wizard-pinball.autoQuality';
+
+function loadAutoQuality(): Quality3D {
+  try {
+    const v = localStorage.getItem(AUTO_QUALITY_KEY);
+    if (v === 'low' || v === 'medium' || v === 'high') return v;
+  } catch {
+    /* ignore */
+  }
+  // phones and tablets start one step lower
+  const coarse = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
+  return coarse ? 'medium' : 'high';
+}
+
+function saveAutoQuality(q: Quality3D): void {
+  try {
+    localStorage.setItem(AUTO_QUALITY_KEY, q);
+  } catch {
+    /* ignore */
   }
 }

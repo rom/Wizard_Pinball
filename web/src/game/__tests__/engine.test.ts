@@ -633,3 +633,27 @@ describe('multi-player (alternating turns)', () => {
     expect(e.snapshot().playerCount).toBe(2);
   });
 });
+
+describe('attract mode demo', () => {
+  it('is silent, never ends the game and does not leak into a real game', () => {
+    const { e, sounds, gameOver } = makeEngine({ ballsPerGame: 1 });
+    e.startDemo();
+    expect(e.demo).toBe(true);
+    expect(e.snapshot().demo).toBe(true);
+    for (let round = 0; round < 3; round++) {
+      steps(e, 0.2);
+      for (const b of e.balls) place(b, 9.6, DRAIN_Y - 1, 0, 30);
+      e.ballSaveUntil = 0;
+      steps(e, 4);
+      expect(e.phase).toBe('playing'); // a new ball is served instead of game over
+      expect(e.balls.length).toBeGreaterThan(0);
+    }
+    expect(gameOver()).toBeNull();
+    expect(sounds).toHaveLength(0);
+    e.award(5000, null);
+    e.startGame();
+    expect(e.demo).toBe(false);
+    expect(e.score).toBe(0);
+    expect(e.ballsDrained).toBe(0);
+  });
+});

@@ -20,6 +20,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/rom/wizard_pinball/internal/rooms"
 	"github.com/rom/wizard_pinball/internal/scores"
 	"github.com/rom/wizard_pinball/web"
 )
@@ -62,9 +63,10 @@ func parseFlags(args []string) (config, error) {
 	return c, nil
 }
 
-func newMux(store *scores.Store, static fs.FS) *http.ServeMux {
+func newMux(scoreAPI *scores.API, roomAPI *rooms.API, static fs.FS) *http.ServeMux {
 	mux := http.NewServeMux()
-	mux.Handle("/api/highscores", store.Handler())
+	scoreAPI.Register(mux)
+	roomAPI.Register(mux)
 	mux.HandleFunc("/api/health", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"status":"ok"}`))
@@ -115,13 +117,23 @@ func run(args []string) error {
 		return err
 	}
 
+	scoreAPI := scores.NewAPI(store)
+	roomAPI := rooms.NewAPI(rooms.NewHub())
+	baseCtx, cancelBase := context.WithCancel(context.Background())
+	defer cancelBase()
+	stopGC := make(chan struct{})
+	defer close(stopGC)
+	go roomAPI.RunGC(stopGC)
+
 	listen := net.JoinHostPort(cfg.addr, strconv.Itoa(cfg.port))
 	ln, err := net.Listen("tcp", listen)
 	if err != nil {
 		return err
 	}
 	srv := &http.Server{
-		Handler:           logRequests(newMux(store, static)),
+		Handler: logRequests(newMux(scoreAPI, roomAPI, static)),
+		// cancelled on shutdown so long-lived event streams end promptly
+		BaseContext:       func(net.Listener) context.Context { return baseCtx },
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,
@@ -149,6 +161,7 @@ func run(args []string) error {
 		return err
 	case <-ctx.Done():
 		log.Print("shutting down")
+		cancelBase()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		return srv.Shutdown(shutdownCtx)

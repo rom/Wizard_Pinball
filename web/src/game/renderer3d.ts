@@ -25,6 +25,15 @@ import { laneGuides } from './tables';
 import type { BashToyDef, CaptiveToyDef, Pt, VortexToyDef } from './types';
 
 export type Style3D = 'realistic' | 'arcade';
+export type Quality3D = 'low' | 'medium' | 'high';
+
+/** What each quality level costs. */
+export const QUALITY_PRESETS: Record<Quality3D, { shadows: number; maxPixelRatio: number; decalPpu: number; bloom: number; decalEvery: number; ballSegments: number }> = {
+  // shadows: shadow-map size (0 = off); bloom: render-target scale (0 = off); decalEvery: redraw the playfield texture every N frames
+  low: { shadows: 0, maxPixelRatio: 1, decalPpu: 16, bloom: 0, decalEvery: 2, ballSegments: 16 },
+  medium: { shadows: 1024, maxPixelRatio: 1.5, decalPpu: 22, bloom: 0.35, decalEvery: 1, ballSegments: 24 },
+  high: { shadows: 2048, maxPixelRatio: 2, decalPpu: 28, bloom: 0.5, decalEvery: 1, ballSegments: 32 },
+};
 
 const W2 = TABLE_W / 2;
 const H2 = TABLE_H / 2;
@@ -32,7 +41,6 @@ const H2 = TABLE_H / 2;
 const SLOPE = (6.5 * Math.PI) / 180;
 const RAIL_H = 1.0;
 const RAMP_H = 2.6;
-const DECAL_PPU = 28;
 
 const to3 = (x: number, y: number, h = 0) => new THREE.Vector3(x - W2, h, y - H2);
 
@@ -114,7 +122,13 @@ export class Renderer3D {
   // dynamic objects
   private flippers: THREE.Object3D[] = [];
   private balls: THREE.Mesh[] = [];
-  private ballGeo = new THREE.SphereGeometry(BALL_R, 32, 20);
+  /** High-contrast highlight rings around the balls. */
+  private ballRings: THREE.Mesh[] = [];
+  private ringGeo = new THREE.TorusGeometry(BALL_R + 0.16, 0.08, 8, 32);
+  private ringMat = new THREE.MeshBasicMaterial({ color: 0xffe600, toneMapped: false });
+  private ballGeo: THREE.SphereGeometry;
+  private quality: Quality3D;
+  private frameNo = 0;
   private ballMat: THREE.MeshStandardMaterial;
   private bumpers: { cap: THREE.Mesh; ring: THREE.Mesh; light: THREE.PointLight }[] = [];
   private targets: THREE.Mesh[] = [];
@@ -125,7 +139,10 @@ export class Renderer3D {
   private plunger!: THREE.Object3D;
   private rampProfiles: { center: Pt[]; heights: number[] }[] = [];
 
-  constructor(canvas: HTMLCanvasElement, engine: PinballEngine, style: Style3D) {
+  constructor(canvas: HTMLCanvasElement, engine: PinballEngine, style: Style3D, quality: Quality3D = 'high') {
+    this.quality = quality;
+    const Q = QUALITY_PRESETS[quality];
+    this.ballGeo = new THREE.SphereGeometry(BALL_R, Q.ballSegments, Math.round(Q.ballSegments * 0.65));
     this.canvas = canvas;
     this.engine = engine;
     this.style = style;
@@ -138,16 +155,16 @@ export class Renderer3D {
     gl.toneMapping = THREE.ACESFilmicToneMapping;
     gl.toneMappingExposure = style === 'arcade' ? 1.05 : 1.0;
     gl.outputColorSpace = THREE.SRGBColorSpace;
-    gl.shadowMap.enabled = true;
+    gl.shadowMap.enabled = Q.shadows > 0;
     gl.shadowMap.type = THREE.PCFShadowMap;
 
     this.ballMat = new THREE.MeshStandardMaterial({ color: 0xdfe4ef, metalness: 1, roughness: style === 'arcade' ? 0.18 : 0.08 });
-    this.track(this.ballGeo, this.ballMat);
+    this.track(this.ballGeo, this.ballMat, this.ringGeo, this.ringMat);
 
     // playfield texture painted by the 2D renderer
     this.decalCanvas = document.createElement('canvas');
     this.decal = new Renderer(this.decalCanvas, engine, { decal: true });
-    this.decal.setPixelsPerUnit(DECAL_PPU);
+    this.decal.setPixelsPerUnit(Q.decalPpu);
     this.decalTex = new THREE.CanvasTexture(this.decalCanvas);
     this.decalTex.colorSpace = THREE.SRGBColorSpace;
     this.decalTex.anisotropy = gl.capabilities.getMaxAnisotropy();
@@ -260,8 +277,9 @@ export class Renderer3D {
     const key = new THREE.DirectionalLight(0xffffff, arcade ? 0.6 : 1.25);
     key.position.set(-6, 40, 18);
     key.target.position.set(0, 0, 0);
-    key.castShadow = true;
-    key.shadow.mapSize.set(2048, 2048);
+    const shadowSize = QUALITY_PRESETS[this.quality].shadows;
+    key.castShadow = shadowSize > 0;
+    key.shadow.mapSize.set(Math.max(256, shadowSize), Math.max(256, shadowSize));
     const sc = key.shadow.camera;
     sc.left = -16;
     sc.right = 16;
@@ -628,7 +646,7 @@ export class Renderer3D {
     this.table.add(plunger);
     this.plunger = plunger;
 
-    if (arcade) this.setupBloom();
+    if (arcade && QUALITY_PRESETS[this.quality].bloom > 0) this.setupBloom();
   }
 
   private addMerged(geos: THREE.BufferGeometry[], mat: THREE.Material, shadows: boolean): void {
@@ -777,14 +795,15 @@ export class Renderer3D {
   resize(cssWidth: number, cssHeight: number, dpr: number): void {
     this.width = Math.max(1, Math.round(cssWidth));
     this.height = Math.max(1, Math.round(cssHeight));
-    const pr = Math.min(this.style === 'arcade' ? 1.75 : 2, Math.max(1, dpr));
+    const pr = Math.min(QUALITY_PRESETS[this.quality].maxPixelRatio, Math.max(1, dpr));
     this.gl.setPixelRatio(pr);
     this.gl.setSize(this.width, this.height, false);
     this.canvas.style.width = `${this.width}px`;
     this.canvas.style.height = `${this.height}px`;
     this.composer?.setPixelRatio(pr);
     this.composer?.setSize(this.width, this.height);
-    this.bloom?.resolution.set(this.width * pr * 0.5, this.height * pr * 0.5);
+    const bs = QUALITY_PRESETS[this.quality].bloom;
+    this.bloom?.resolution.set(this.width * pr * bs, this.height * pr * bs);
     this.camera.updateProjectionMatrix();
     this.fitCamera();
     this.camera.updateProjectionMatrix();
@@ -814,8 +833,10 @@ export class Renderer3D {
     };
 
     // playfield art + lights
-    this.decal.draw();
-    this.decalTex.needsUpdate = true;
+    if (this.frameNo++ % QUALITY_PRESETS[this.quality].decalEvery === 0) {
+      this.decal.draw();
+      this.decalTex.needsUpdate = true;
+    }
 
     // flippers
     e.flippers.forEach((f, i) => (this.flippers[i].rotation.y = -f.body.getAngle()));
@@ -894,19 +915,26 @@ export class Renderer3D {
       m.castShadow = true;
       this.table.add(m);
       this.balls.push(m);
+      const ring = new THREE.Mesh(this.ringGeo, this.ringMat);
+      ring.rotation.x = Math.PI / 2;
+      this.table.add(ring);
+      this.ballRings.push(ring);
     }
+    const contrast = e.settings.highContrast;
     this.balls.forEach((m, i) => {
       const b = live[i];
       m.visible = !!b;
+      this.ballRings[i].visible = !!b && contrast;
       if (!b) return;
       const p = b.body.getPosition();
       const h = b.layer === 'ramp' ? this.rampHeightAt(b.rampIndex, p.x, p.y) : 0;
       m.position.copy(to3(p.x, p.y, BALL_R + h));
+      this.ballRings[i].position.copy(m.position);
     });
 
     // nudge shake
     const st = t - e.shake.t;
-    const sk = st < 0.18 ? Math.sin(st * 90) * (1 - st / 0.18) : 0;
+    const sk = st < 0.18 && !e.settings.reduceMotion ? Math.sin(st * 90) * (1 - st / 0.18) : 0;
     this.camera.position.set(this.camBase.x - e.shake.x * sk * 3, this.camBase.y, this.camBase.z - e.shake.y * sk * 3);
     this.camera.lookAt(this.camTarget);
 

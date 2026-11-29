@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { GameController } from '../game/controller';
 import { Logo } from './Logo';
 import { keyLabel } from '../game/settings';
@@ -19,7 +19,10 @@ export function Backbox({
   best,
   compact,
   table,
+  online,
 }: {
+  /** Live online-match scoreboard, if in a match. */
+  online?: React.ReactNode;
   controller: GameController;
   settings: Settings;
   tableName: string;
@@ -32,11 +35,19 @@ export function Backbox({
   const toys = table.toys ?? [];
   const bash = toys.find((t): t is BashToyDef => t.kind === 'bash');
   const hud = useHud(controller);
-  const playing = hud.phase === 'playing' || hud.phase === 'bonus';
+  const playing = (hud.phase === 'playing' || hud.phase === 'bonus') && !hud.demo;
   const k = (a: keyof Settings['keys']) => settings.keys[a].map(keyLabel).join(' / ') || '—';
-  const message = hud.message && hud.message !== 'GAME OVER' ? hud.message : '';
+  const message = hud.message && hud.message !== 'GAME OVER' && !hud.demo ? hud.message : '';
+  // attract mode: cycle a few classic backbox messages
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!hud.demo) return;
+    const id = setInterval(() => setTick((t) => t + 1), 2600);
+    return () => clearInterval(id);
+  }, [hud.demo]);
+  const attractLines = [`PRESS ${k('start').toUpperCase()} TO START`, `HIGH SCORE ${fmt(best)}`, tableName.toUpperCase(), 'FREE PLAY'];
   return (
-    <aside className={`backbox ${compact ? 'compact' : ''}`} aria-live="polite">
+    <aside className={`backbox ${compact ? 'compact' : ''}`} aria-label="Score display">
       <div className="bb-title">
         <Logo layout="inline" className="bb-logotype" />
         {!compact && <span className="bb-table">{tableName}</span>}
@@ -44,13 +55,19 @@ export function Backbox({
 
       <div className={`dmd ${message ? 'has-msg' : ''}`}>
         {hud.playerCount > 1 && playing && <div className="dmd-player">PLAYER {hud.currentPlayer + 1}</div>}
-        <div className="dmd-score" data-testid="score">{fmt(hud.score)}</div>
+        <div className="dmd-score" data-testid="score">
+          {hud.demo ? 'DEMO' : fmt(hud.score)}
+        </div>
         <div className="dmd-msg" key={message + hud.subMessage}>
           {message ? (
             <>
               <span className="dmd-msg-main">{message}</span>
               {hud.subMessage && <span className="dmd-msg-sub">{hud.subMessage}</span>}
             </>
+          ) : hud.demo ? (
+            <span className="dmd-msg-main" key={tick}>
+              {attractLines[tick % attractLines.length]}
+            </span>
           ) : hud.phase === 'attract' ? (
             <span className="dmd-msg-sub blink">PRESS {k('start').toUpperCase()} TO START</span>
           ) : hud.phase === 'gameOver' ? (
@@ -60,6 +77,8 @@ export function Backbox({
           ) : null}
         </div>
       </div>
+
+      {online}
 
       {hud.playerCount > 1 && (
         <ol className="player-scores" aria-label="Player scores">
@@ -75,7 +94,7 @@ export function Backbox({
       <div className="bb-stats">
         <Stat label="Ball" value={playing ? `${hud.ball} / ${hud.ballsPerGame}` : '—'} />
         <Stat label="Bonus" value={`${fmt(hud.bonus)} ×${hud.bonusMultiplier}`} />
-        <Stat label="High score" value={fmt(Math.max(best, ...hud.scores.split(',').map(Number)))} />
+        <Stat label="High score" value={fmt(hud.demo ? best : Math.max(best, ...hud.scores.split(',').map(Number)))} />
         <Stat label="Extra balls" value={String(hud.extraBalls)} />
       </div>
 
