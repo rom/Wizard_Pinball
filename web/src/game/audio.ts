@@ -281,6 +281,13 @@ export class SoundFx {
         this.tone('square', 196, 98, 0.35, 0.3);
         this.notes([392, 523, 659], 0.1, 'triangle', 0.22, 0.2);
         break;
+      case 'mission':
+        this.notes([523, 659, 784, 1047, 1319, 1568], 0.06, 'square', 0.2, 0.18);
+        break;
+      case 'wizard':
+        this.notes([262, 392, 523, 659, 784, 1047, 1319, 1568, 2093], 0.07, 'sawtooth', 0.18, 0.3);
+        this.noise(1.2, 0.2, 6000, 0.5, 0, 'highpass');
+        break;
       case 'lockLit':
         this.notes([880, 1175, 880, 1175], 0.07, 'square', 0.15, 0.1);
         break;

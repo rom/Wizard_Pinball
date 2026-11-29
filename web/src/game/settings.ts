@@ -1,3 +1,4 @@
+import { detectLang } from '../i18n';
 import type { Action, Difficulty, DifficultyPreset, Settings } from './types';
 
 export const DIFFICULTIES: Difficulty[] = ['superEasy', 'easy', 'normal', 'hard', 'superHard', 'insane'];
@@ -138,6 +139,8 @@ export const DEFAULT_SETTINGS: Settings = {
   largeText: false,
   announce: true,
   attractMode: true,
+  language: 'en',
+  vibration: true,
   musicEnabled: true,
   musicVolume: 0.5,
   showTouchHints: true,
@@ -228,6 +231,8 @@ export function sanitizeSettings(p: Partial<Settings>): Settings {
     largeText: bool(p.largeText, d.largeText),
     announce: bool(p.announce, d.announce),
     attractMode: bool(p.attractMode, d.attractMode),
+    language: p.language === 'sv' || p.language === 'en' ? p.language : detectLang(),
+    vibration: bool(p.vibration, d.vibration),
     musicEnabled: typeof p.musicEnabled === 'boolean' ? p.musicEnabled : d.musicEnabled,
     musicVolume: clamp(p.musicVolume, 0, 1, d.musicVolume),
     showTouchHints: typeof p.showTouchHints === 'boolean' ? p.showTouchHints : d.showTouchHints,

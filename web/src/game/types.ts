@@ -217,6 +217,10 @@ export interface Settings {
   announce: boolean;
   /** Let the table play itself on the menu after a short idle. */
   attractMode: boolean;
+  /** User-interface language. */
+  language: 'en' | 'sv';
+  /** Vibrate phones / rumble gamepads on hits. */
+  vibration: boolean;
   musicEnabled: boolean;
   musicVolume: number; // 0..1
   showTouchHints: boolean;

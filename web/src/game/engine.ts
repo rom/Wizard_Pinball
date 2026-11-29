@@ -105,7 +105,9 @@ export type SoundName =
   | 'captive'
   | 'vortex'
   | 'lock'
-  | 'lockLit';
+  | 'lockLit'
+  | 'mission'
+  | 'wizard';
 
 export interface EngineHooks {
   sound(name: SoundName, volume?: number): void;
@@ -150,9 +152,10 @@ export interface Popup {
   born: number;
 }
 
+/** A backbox message: a translation key (msg.<key> / msg.<key>.sub) with parameters. */
 export interface Message {
-  text: string;
-  sub?: string;
+  key: string;
+  params: Record<string, string | number>;
   until: number;
 }
 
@@ -175,14 +178,23 @@ export interface HudSnapshot {
   ballSave: boolean;
   tiltWarnings: number;
   tilted: boolean;
+  /** Current backbox message key ('' when none) and its parameters as JSON. */
   message: string;
-  subMessage: string;
+  messageParams: string;
   plungerCharge: number;
   multiballProgress: number;
   multiballTrigger: number;
   ballInShooter: boolean;
   /** Attract-mode demo game in progress. */
   demo: boolean;
+  missionIndex: number;
+  missionsTotal: number;
+  missionKind: string;
+  missionToy: string;
+  missionProgress: number;
+  missionTarget: number;
+  wizard: boolean;
+  wizardTimeLeft: number;
   /** '1'/'0' per top lane, per drop target. */
   lanesLit: string;
   targetsDown: string;
@@ -222,7 +234,94 @@ export interface PlayerState {
   captiveHits: number;
   rampShots: number;
   spinnerRevs: number;
+  missionIndex: number;
+  missionProgress: number;
 }
+
+export type MissionKind = 'bumpers' | 'lanes' | 'bank' | 'ramps' | 'spinners' | 'standups' | 'toy' | 'captive' | 'saucers' | 'multiball';
+
+export interface Mission {
+  kind: MissionKind;
+  target: number;
+  /** For 'toy' missions: the toy's name. */
+  toy?: string;
+}
+
+/** Per-game counters (for stats and achievements). */
+export interface GameStats {
+  bumpers: number;
+  slings: number;
+  ramps: number;
+  targets: number;
+  banks: number;
+  lanesComplete: number;
+  spins: number;
+  standupGroups: number;
+  toyHits: number;
+  toysDefeated: number;
+  captive: number;
+  saucers: number;
+  locks: number;
+  multiballs: number;
+  jackpots: number;
+  missions: number;
+  wizardModes: number;
+  tilts: number;
+  tiltWarnings: number;
+  ballSaves: number;
+  extraBalls: number;
+  balls: number;
+}
+
+export const emptyGameStats = (): GameStats => ({
+  bumpers: 0,
+  slings: 0,
+  ramps: 0,
+  targets: 0,
+  banks: 0,
+  lanesComplete: 0,
+  spins: 0,
+  standupGroups: 0,
+  toyHits: 0,
+  toysDefeated: 0,
+  captive: 0,
+  saucers: 0,
+  locks: 0,
+  multiballs: 0,
+  jackpots: 0,
+  missions: 0,
+  wizardModes: 0,
+  tilts: 0,
+  tiltWarnings: 0,
+  ballSaves: 0,
+  extraBalls: 0,
+  balls: 0,
+});
+
+/**
+ * The mission ladder for a table: three basics, up to two table features, then
+ * a multiball. Completing them all starts Wizard Mode.
+ */
+export function buildMissions(layout: TableLayout, multiball: boolean): Mission[] {
+  const m: Mission[] = [
+    { kind: 'bumpers', target: 15 },
+    { kind: 'lanes', target: 2 },
+    { kind: 'bank', target: 2 },
+  ];
+  const features: Mission[] = [];
+  const bash = (layout.toys ?? []).find((t) => t.kind === 'bash') as BashToyDef | undefined;
+  if (layout.ramps.length) features.push({ kind: 'ramps', target: 3 });
+  if (bash) features.push({ kind: 'toy', target: 1, toy: bash.name });
+  if ((layout.toys ?? []).some((t) => t.kind === 'captive')) features.push({ kind: 'captive', target: 2 });
+  if (layout.spinners?.length) features.push({ kind: 'spinners', target: 30 });
+  if (layout.standups?.length) features.push({ kind: 'standups', target: 2 });
+  if (layout.saucers.length) features.push({ kind: 'saucers', target: 3 });
+  m.push(...features.slice(0, 2));
+  if (multiball) m.push({ kind: 'multiball', target: 1 });
+  return m;
+}
+
+export const WIZARD_SECONDS = 45;
 
 export interface SpinnerState {
   def: SpinnerDef;
@@ -299,6 +398,19 @@ export class PinballEngine {
   private autoFireAt = -1;
   private autoFireCharge = 0.8;
 
+  // Missions & wizard mode
+  missions: Mission[] = [];
+  missionIndex = 0;
+  missionProgress = 0;
+  wizardActive = false;
+  private wizardUntil = 0;
+  private wizardScoreStart = 0;
+  private nextMissionMsgAt = -1;
+  /** Counters for the current game (stats & achievements). */
+  gameStats: GameStats = emptyGameStats();
+  /** Engine time when the current game started. */
+  gameStartTime = 0;
+
   // Game state
   phase: Phase = 'attract';
   players: PlayerState[] = [];
@@ -364,6 +476,7 @@ export class PinballEngine {
     this.lower = buildLower(layout.lower, this.preset.flipperLengthScale);
     this.lanes = layout.topLanes.xs.map(() => false);
     this.targetsDown = layout.targetBank.targets.map(() => false);
+    this.missions = buildMissions(layout, settings.multiball);
     this.standups = layout.standups ?? [];
     this.standupLit = this.standups.map((g) => g.targets.map(() => false));
     this.standupResetAt = this.standups.map(() => -1);
@@ -689,6 +802,13 @@ export class PinballEngine {
     this.bankCompletions = 0;
     this.rampShots = 0;
     this.spinnerRevs = 0;
+    this.missions = buildMissions(this.layout, this.settings.multiball);
+    this.missionIndex = 0;
+    this.missionProgress = 0;
+    this.wizardActive = false;
+    this.nextMissionMsgAt = -1;
+    this.gameStats = emptyGameStats();
+    this.gameStartTime = this.time;
     this.toyHits = 0;
     this.toysDefeated = 0;
     this.captiveHits = 0;
@@ -712,8 +832,8 @@ export class PinballEngine {
     this.autoFireAt = -1;
     this.phase = 'playing';
     this.hooks.sound('start');
-    if (n > 1) this.message('PLAYER 1', 'Ball 1 · pull the plunger to launch', 2.5);
-    else this.message('BALL 1', 'Pull the plunger to launch', 2.5);
+    if (n > 1) this.message('firstBallMulti', { p: 1, ball: 1 }, 2.5);
+    else this.message('firstBall', { ball: 1 }, 2.5);
     this.newBall();
   }
 
@@ -737,6 +857,8 @@ export class PinballEngine {
       captiveHits: 0,
       rampShots: 0,
       spinnerRevs: 0,
+      missionIndex: 0,
+      missionProgress: 0,
     };
   }
 
@@ -772,6 +894,8 @@ export class PinballEngine {
     p.captiveHits = this.captiveHits;
     p.rampShots = this.rampShots;
     p.spinnerRevs = this.spinnerRevs;
+    p.missionIndex = this.missionIndex;
+    p.missionProgress = this.missionProgress;
   }
 
   /** Restore a player's table state (lit lanes, dropped targets, locks…). */
@@ -797,6 +921,8 @@ export class PinballEngine {
     this.captiveHits = p.captiveHits;
     this.rampShots = p.rampShots;
     this.spinnerRevs = p.spinnerRevs;
+    this.missionIndex = p.missionIndex;
+    this.missionProgress = p.missionProgress;
   }
 
   private newBall(): void {
@@ -836,30 +962,34 @@ export class PinballEngine {
 
     if (this.ballSaveActive) {
       this.ballsSaved++;
+      this.gameStats.ballSaves++;
       this.pendingLaunches++;
       this.hooks.sound('ballSave');
-      this.message('BALL SAVED', '', 1.8);
+      this.message('ballSaved', {}, 1.8);
       return;
     }
     const remaining = this.ballsInPlay;
     if (remaining > 0) {
       if (this.multiballActive && remaining <= 1) {
         this.multiballActive = false;
-        this.message('MULTIBALL OVER', '', 1.6);
+        if (this.wizardActive) this.endWizard();
+        else this.message('multiballOver', {}, 1.6);
       }
       this.hooks.sound('drain', 0.5);
       return;
     }
     // Ball over
+    this.gameStats.balls++;
+    if (this.wizardActive) this.endWizard();
     this.multiballActive = false;
     this.hooks.sound('drain');
     this.phase = 'bonus';
     const total = this.tilted || !this.settings.endOfBallBonus ? 0 : this.bonus * this.bonusMultiplier;
     this.bonusPhaseEnd = this.time + (total > 0 ? 2.6 : 1.4);
     this.bonusAwarded = false;
-    if (this.tilted) this.message('TILT', 'Bonus lost', 2.4);
-    else if (total > 0) this.message(`BONUS ${this.bonus.toLocaleString('en-US')} × ${this.bonusMultiplier}`, `= ${total.toLocaleString('en-US')}`, 2.6);
-    else this.message('BALL OVER', '', 1.4);
+    if (this.tilted) this.message('tiltLost', {}, 2.4);
+    else if (total > 0) this.message('bonus', { bonus: this.bonus, mult: this.bonusMultiplier, total }, 2.6);
+    else this.message('ballOver', {}, 1.4);
     if (this.tilted && this.settings.tiltPenalty === 'endGame') this.endGameAfterBall = true;
   }
 
@@ -877,7 +1007,7 @@ export class PinballEngine {
     } else if (this.extraBalls > 0) {
       this.extraBalls--;
       this.phase = 'playing';
-      this.message('SHOOT AGAIN', multi ? `Player ${this.currentPlayer + 1} · ball ${this.ballNumber}` : `Ball ${this.ballNumber}`, 2.2);
+      this.message(multi ? 'shootAgainMulti' : 'shootAgain', { p: this.currentPlayer + 1, ball: this.ballNumber }, 2.2);
       this.newBall();
       return;
     }
@@ -894,8 +1024,8 @@ export class PinballEngine {
     this.loadProgress(next);
     this.phase = 'playing';
     const last = this.ballNumber === this.settings.ballsPerGame;
-    if (multi) this.message(`PLAYER ${next + 1}`, `Ball ${this.ballNumber}${last ? ' · last ball!' : ''}`, 2.4);
-    else this.message(`BALL ${this.ballNumber}`, last ? 'Last ball!' : '', 2.2);
+    if (multi) this.message(last ? 'nextPlayerLast' : 'nextPlayer', { p: next + 1, ball: this.ballNumber }, 2.4);
+    else this.message(last ? 'nextBallLast' : 'nextBall', { ball: this.ballNumber }, 2.2);
     if (multi) this.hooks.sound('start');
     this.newBall();
   }
@@ -916,7 +1046,7 @@ export class PinballEngine {
     for (const b of [...this.balls]) this.removeBall(b);
     this.pendingLaunches = 0;
     this.flippers.forEach((f) => (f.pressed = false));
-    this.message('GAME OVER', '', 9999);
+    this.message('gameOver', {}, 9999);
     this.hooks.sound('gameOver');
     this.saveProgress();
     this.hooks.gameOver?.(this.scores);
@@ -928,15 +1058,16 @@ export class PinballEngine {
     if (this.settings.extraBallScore > 0 && !this.extraBallAwarded && this.score >= this.settings.extraBallScore) {
       this.extraBallAwarded = true;
       this.extraBalls++;
+      this.gameStats.extraBalls++;
       this.hooks.sound('extraBall');
-      this.message('EXTRA BALL!', '', 2.2);
+      this.message('extraBall', {}, 2.2);
     }
   }
 
   /** Award points (scaled by difficulty and multiball) and show a popup. Returns awarded points. */
   award(base: number, at: Pt | null, color = '#ffffff', bonusAdd = 0): number {
     if (this.tilted || this.phase !== 'playing') return 0;
-    const mult = this.preset.scoreMultiplier * (this.multiballActive ? 2 : 1);
+    const mult = this.preset.scoreMultiplier * (this.wizardActive ? 3 : this.multiballActive ? 2 : 1);
     const pts = Math.max(10, Math.round((base * mult) / 10) * 10);
     this.addRaw(pts);
     this.bonus += bonusAdd;
@@ -947,9 +1078,9 @@ export class PinballEngine {
     return pts;
   }
 
-  private message(text: string, sub = '', seconds = 2): void {
+  private message(key: string, params: Record<string, string | number> = {}, seconds = 2): void {
     this.messages = this.messages.filter((m) => m.until > this.time && m.until < 9000);
-    this.messages.push({ text, sub, until: this.time + seconds });
+    this.messages.push({ key, params, until: this.time + seconds });
   }
 
   private resetTargets(): void {
@@ -974,7 +1105,7 @@ export class PinballEngine {
         this.lockLit = true;
         this.flashes['lockLit'] = this.time;
         this.hooks.sound('lockLit');
-        this.message('LOCK IS LIT', 'Shoot the lock saucer', 2);
+        this.message('lockLit', {}, 2);
       }
       return;
     }
@@ -987,10 +1118,12 @@ export class PinballEngine {
 
   private startMultiball(extraBalls: number): void {
     this.multiballActive = true;
+    this.gameStats.multiballs++;
+    this.missionEvent('multiball');
     this.pendingLaunches += extraBalls;
     this.ballSaveUntil = Math.max(this.ballSaveUntil, this.time + 6);
     this.hooks.sound('multiball');
-    this.message('MULTIBALL!', 'Ramps, saucers & toys score JACKPOT', 3);
+    this.message('multiball', {}, 3);
     this.flashes['multiball'] = this.time;
   }
 
@@ -998,6 +1131,7 @@ export class PinballEngine {
   private lockBall(ball: Ball, at: Pt): void {
     this.lockLit = false;
     this.locks++;
+    this.gameStats.locks++;
     this.flashes['lock'] = this.time;
     this.award(BASE_POINTS.lock, v(at.x, at.y - 1.2), this.layout.theme.accent, 1000);
     this.pendingLaunches++;
@@ -1008,15 +1142,16 @@ export class PinballEngine {
       this.startMultiball(n);
     } else {
       this.hooks.sound('lock');
-      this.message(`BALL ${this.locks} LOCKED`, `${this.locksNeeded - this.locks} more for multiball`, 2.2);
+      this.message('ballLocked', { n: this.locks, left: this.locksNeeded - this.locks }, 2.2);
     }
   }
 
   private jackpot(at: Pt): void {
+    if (this.multiballActive && !this.tilted) this.gameStats.jackpots++;
     if (!this.multiballActive) return;
     this.award(BASE_POINTS.jackpot, at, '#ffe35c');
     this.hooks.sound('jackpot');
-    this.message('JACKPOT!', '', 1.8);
+    this.message('jackpot', {}, 1.8);
     this.flashes['jackpot'] = this.time;
   }
 
@@ -1077,16 +1212,18 @@ export class PinballEngine {
     this.tiltMeter += 0.9 * this.preset.tiltSensitivity;
     if (this.tiltMeter > 2.4) {
       this.tiltWarnings++;
+      this.gameStats.tiltWarnings++;
       this.tiltMeter = 0.8;
       if (this.tiltWarnings >= 3) {
         this.tilted = true;
+        this.gameStats.tilts++;
         this.ballSaveUntil = 0;
         this.flippers.forEach((f) => (f.pressed = false));
         this.hooks.sound('tilt');
-        this.message('TILT', 'Flippers disabled', 3);
+        this.message('tilt', {}, 3);
       } else {
         this.hooks.sound('tiltWarning');
-        this.message('DANGER', `Tilt warning ${this.tiltWarnings} of 2`, 1.5);
+        this.message('danger', { n: this.tiltWarnings }, 1.5);
       }
     }
   }
@@ -1234,6 +1371,8 @@ export class PinballEngine {
           const add2 = Math.max(kick - vn, kick * 0.5);
           ball.body.setLinearVelocity(Vec2(vel.x + n.x * add2, vel.y + n.y * add2));
           this.award(BASE_POINTS.bumper, v(b.x, b.y - b.r - 0.3), this.layout.theme.glow, 100);
+          this.gameStats.bumpers++;
+          this.missionEvent('bumpers');
           this.hooks.sound('bumper');
           break;
         }
@@ -1254,6 +1393,7 @@ export class PinballEngine {
             ball.body.setLinearVelocity(Vec2(vel.x + n.x * add2, vel.y + n.y * add2));
             this.award(BASE_POINTS.sling, add(s.kickA, scale(sub(s.kickB, s.kickA), 0.5)), this.layout.theme.rubber, 10);
             this.hooks.sound('sling');
+            this.gameStats.slings++;
           } else if (c.speed > 6) this.hooks.sound('rubber', Math.min(1, c.speed / 60));
           break;
         }
@@ -1261,14 +1401,17 @@ export class PinballEngine {
           const i = other.index ?? 0;
           if (this.targetsDown[i] || c.speed < 2.5) break;
           this.targetsDown[i] = true;
+          this.gameStats.targets++;
           this.flashes[`target-${i}`] = this.time;
           this.award(BASE_POINTS.target, this.layout.targetBank.targets[i], this.layout.theme.accent, 1000);
           this.hooks.sound('target');
           if (this.targetsDown.every(Boolean)) {
             this.bankCompletions++;
+            this.gameStats.banks++;
+            this.missionEvent('bank');
             const t = this.layout.targetBank.targets[Math.floor(this.layout.targetBank.targets.length / 2)];
             this.award(this.settings.targetBankBonus * Math.min(this.bankCompletions, 4), v(t.x, t.y - 1.2), '#ffe35c', 5000);
-            this.message('TARGET BANK!', `Bonus ×${Math.min(this.bankCompletions, 4)}`, 2);
+            this.message('bank', { n: Math.min(this.bankCompletions, 4) }, 2);
             this.hooks.sound('bankComplete');
             this.flashes['bank'] = this.time;
             this.bankResetAt = this.time + 1.4;
@@ -1447,11 +1590,13 @@ export class PinballEngine {
   private onRampComplete(idx: number, at: Pt): void {
     const combo = this.time - this.lastRampTime < 5;
     this.rampShots++;
+    this.gameStats.ramps++;
+    this.missionEvent('ramps');
     this.lastRampTime = this.time;
     this.flashes[`ramp-${idx}`] = this.time;
     this.award(BASE_POINTS.ramp * (combo ? 2 : 1), v(at.x + 1.5, at.y - 2), this.layout.theme.neon, 2000);
     this.hooks.sound('ramp');
-    if (combo) this.message('COMBO!', 'Ramp ×2', 1.4);
+    if (combo) this.message('combo', {}, 1.4);
     if (this.multiballActive) this.jackpot(at);
     else this.bumpMultiballProgress();
   }
@@ -1480,9 +1625,11 @@ export class PinballEngine {
     this.hooks.sound('lane');
     if (this.lanes.every(Boolean)) {
       this.lanes = this.lanes.map(() => false);
+      this.gameStats.lanesComplete++;
+      this.missionEvent('lanes');
       this.bonusMultiplier = Math.min(this.settings.maxBonusMultiplier, this.bonusMultiplier + 1);
       this.award(BASE_POINTS.allLanes, v(this.layout.topLanes.xs[Math.floor(this.layout.topLanes.xs.length / 2)], y + 4.5), '#ffe35c');
-      this.message(`BONUS ×${this.bonusMultiplier}`, 'Lanes complete', 1.6);
+      this.message('lanes', { n: this.bonusMultiplier }, 1.6);
       this.hooks.sound('lanesComplete');
       this.flashes['lanes'] = this.time;
     }
@@ -1527,8 +1674,10 @@ export class PinballEngine {
       const mid = g.targets[Math.floor(g.targets.length / 2)];
       this.award(BASE_POINTS.standupGroup, v(mid.x, mid.y - 1.6), '#ffe35c', 3000);
       this.hooks.sound('standupGroup');
-      this.message(g.label ? `${g.label} COMPLETE` : 'TARGETS COMPLETE', `+${(BASE_POINTS.standupGroup * this.preset.scoreMultiplier).toLocaleString('en-US')}`, 1.8);
+      this.message(g.label ? 'group' : 'groupNoLabel', { label: g.label ?? '', points: Math.round(BASE_POINTS.standupGroup * this.preset.scoreMultiplier) }, 1.8);
       this.standupResetAt[gi] = this.time + 1.0;
+      this.gameStats.standupGroups++;
+      this.missionEvent('standups');
       this.bumpMultiballProgress();
     }
   }
@@ -1566,6 +1715,8 @@ export class PinballEngine {
       if (after !== before) {
         sp.revs++;
         this.spinnerRevs++;
+        this.gameStats.spins++;
+        this.missionEvent('spinners');
         this.flashes[`spinner-${i}`] = this.time;
         const pts = this.award(BASE_POINTS.spinner, null, '#fff', 20);
         if (pts > 0 && sp.revs % 5 === 0) this.popups.push({ x: sp.def.x, y: sp.def.y - 1, text: `SPIN ${sp.revs}`, color: this.layout.theme.accent, born: this.time });
@@ -1602,20 +1753,23 @@ export class PinballEngine {
     if (this.tilted || this.phase !== 'playing') return;
     t.hits++;
     this.toyHits++;
+    this.gameStats.toyHits++;
     const d = t.def;
     this.award(BASE_POINTS.toyHit, v(at.x, at.y - 1), this.layout.theme.glow, 500);
     if (t.hits >= d.hitsToDefeat) {
       t.hits = 0;
       this.toysDefeated++;
+      this.gameStats.toysDefeated++;
+      this.missionEvent('toy');
       this.flashes[`toyDefeat-${i}`] = this.time;
       this.award(BASE_POINTS.toyDefeat, v(d.x, d.y - 2), '#ffe35c', 5000);
       this.hooks.sound('toyDefeat');
-      this.message(`${d.name} DEFEATED!`, '', 2.2);
+      this.message('toyDefeated', { name: d.name }, 2.2);
       if (this.multiballActive) this.jackpot(v(d.x, d.y));
       else this.bumpMultiballProgress();
     } else {
       this.hooks.sound('toyHit');
-      this.message(`${d.name} HIT`, `${d.hitsToDefeat - t.hits} more to defeat`, 1.2);
+      this.message('toyHit', { name: d.name, left: d.hitsToDefeat - t.hits }, 1.2);
     }
   }
 
@@ -1628,10 +1782,12 @@ export class PinballEngine {
         t.armed = false;
         t.hits++;
         this.captiveHits++;
+        this.gameStats.captive++;
+        this.missionEvent('captive');
         this.flashes[`captive-${i}`] = this.time;
         this.award(BASE_POINTS.captive, v(d.x - 1.2, d.y - d.travel), this.layout.theme.accent, 2000);
         this.hooks.sound('captive');
-        this.message('CAPTIVE BALL!', '', 1.4);
+        this.message('captive', {}, 1.4);
         if (this.multiballActive) this.jackpot(v(d.x, d.y - d.travel));
         else if (t.hits % 2 === 0) this.bumpMultiballProgress();
       } else if (!t.armed && tr < 1.0) t.armed = true;
@@ -1676,6 +1832,8 @@ export class PinballEngine {
         this.setLayer(ball, 'none');
         this.flashes[`saucer-${i}`] = this.time;
         this.award(BASE_POINTS.saucer, v(s.x, s.y - 1.2), this.layout.theme.glow, 1000);
+        this.gameStats.saucers++;
+        this.missionEvent('saucers');
         this.hooks.sound('saucer');
         if (this.multiballActive) this.jackpot(s);
         else {
@@ -1686,7 +1844,66 @@ export class PinballEngine {
     });
   }
 
+  // ------------------------------------------------------------------ missions & wizard mode
+  get currentMission(): Mission | undefined {
+    return this.missions[this.missionIndex];
+  }
+
+  /** A switch event that may advance the current mission. */
+  private missionEvent(kind: MissionKind, amount = 1): void {
+    if (this.wizardActive || this.tilted || this.phase !== 'playing') return;
+    const m = this.currentMission;
+    if (!m || m.kind !== kind) return;
+    this.missionProgress += amount;
+    if (this.missionProgress >= m.target) this.completeMission();
+  }
+
+  private completeMission(): void {
+    const m = this.currentMission;
+    if (!m) return;
+    const pts = this.award(25000 * (this.missionIndex + 1), null, '#ffe35c');
+    this.gameStats.missions++;
+    this.flashes['mission'] = this.time;
+    this.hooks.sound('mission');
+    this.message('missionComplete', { kind: m.kind, toy: m.toy ?? '', points: pts }, 2.4);
+    this.missionIndex++;
+    this.missionProgress = 0;
+    if (this.missionIndex >= this.missions.length) this.startWizard();
+    else this.nextMissionMsgAt = this.time + 2.4;
+  }
+
+  /** All missions done: a 3-ball multiball where everything scores ×3 for a while. */
+  private startWizard(): void {
+    this.wizardActive = true;
+    this.wizardUntil = this.time + WIZARD_SECONDS;
+    this.wizardScoreStart = this.score;
+    this.gameStats.wizardModes++;
+    this.multiballActive = true;
+    this.pendingLaunches += 2;
+    this.ballSaveUntil = Math.max(this.ballSaveUntil, this.time + 10);
+    this.flashes['multiball'] = this.time;
+    this.flashes['jackpot'] = this.time;
+    this.hooks.sound('wizard');
+    this.message('wizard', {}, 3.5);
+  }
+
+  private endWizard(): void {
+    if (!this.wizardActive) return;
+    this.wizardActive = false;
+    this.message('wizardOver', { points: this.score - this.wizardScoreStart }, 3);
+    // a new round of missions
+    this.missionIndex = 0;
+    this.missionProgress = 0;
+    this.nextMissionMsgAt = this.time + 3;
+  }
+
   private updateTimers(): void {
+    if (this.wizardActive && this.time >= this.wizardUntil) this.endWizard();
+    if (this.nextMissionMsgAt > 0 && this.time >= this.nextMissionMsgAt) {
+      this.nextMissionMsgAt = -1;
+      const m = this.currentMission;
+      if (m && this.phase === 'playing' && !this.wizardActive) this.message('missionStart', { n: this.missionIndex + 1, kind: m.kind, toy: m.toy ?? '' }, 2.2);
+    }
     // Drop targets reset after completion, but never into a ball.
     if (this.bankResetAt > 0 && this.time >= this.bankResetAt) {
       const blocked = this.balls.some((b) =>
@@ -1744,13 +1961,21 @@ export class PinballEngine {
       ballSave: this.ballSaveActive,
       tiltWarnings: this.tiltWarnings,
       tilted: this.tilted,
-      message: msg?.text ?? '',
-      subMessage: msg?.sub ?? '',
+      message: msg?.key ?? '',
+      messageParams: msg ? JSON.stringify(msg.params) : '{}',
       plungerCharge: this.plungerState === 'pull' ? this.plungerCharge : 0,
       multiballProgress: this.multiballProgress,
       multiballTrigger: this.settings.multiballTrigger,
       ballInShooter: this.shooterOccupied(),
       demo: this.demo,
+      missionIndex: this.missionIndex,
+      missionsTotal: this.missions.length,
+      missionKind: this.currentMission?.kind ?? '',
+      missionToy: this.currentMission?.toy ?? '',
+      missionProgress: this.missionProgress,
+      missionTarget: this.currentMission?.target ?? 1,
+      wizard: this.wizardActive,
+      wizardTimeLeft: this.wizardActive ? Math.max(0, Math.ceil(this.wizardUntil - this.time)) : 0,
       lanesLit: this.lanes.map((l) => (l ? '1' : '0')).join(''),
       targetsDown: this.targetsDown.map((d) => (d ? '1' : '0')).join(''),
       bankCompletions: this.bankCompletions,

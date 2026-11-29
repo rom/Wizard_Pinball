@@ -14,6 +14,8 @@ import { OnlineDialog, OnlineScoreboard, useOnlineRoom } from './ui/Online';
 import type { OnlineSession } from './game/online';
 import { SettingsPanel } from './ui/SettingsPanel';
 import { TablePreview } from './ui/TablePreview';
+import { fmt, setLang, t } from './i18n';
+import { messageText } from './i18n/messages';
 
 type ModalKind = 'settings' | 'scores' | 'help' | 'online' | null;
 
@@ -30,6 +32,8 @@ function useMedia(q: string) {
 
 export default function App() {
   const [settings, setSettings] = useState<Settings>(() => loadSettings());
+  // the language is global state for t(); set it before rendering
+  setLang(settings.language);
   const controller = useMemo(() => new GameController(settings), []); // eslint-disable-line react-hooks/exhaustive-deps
   const hud = useHud(controller);
   const [menuOpen, setMenuOpen] = useState(true);
@@ -211,16 +215,17 @@ export default function App() {
     let text = '';
     if (hud.phase === 'gameOver') {
       const scores = hud.scores.split(',').map(Number);
-      text = scores.length > 1 ? `Game over. ${scores.map((sc, i) => `Player ${i + 1}: ${sc.toLocaleString('en-US')}`).join('. ')}.` : `Game over. Final score ${hud.score.toLocaleString('en-US')}.`;
+      text = `${t('go.title')}. ${scores.map((sc, i) => (scores.length > 1 ? `${t('common.playerN', { n: i + 1 })}: ${fmt(sc)}` : fmt(sc))).join('. ')}.`;
     } else if (hud.message) {
-      text = `${hud.message}${hud.subMessage ? `. ${hud.subMessage}` : ''}.`;
-      if (/^(BALL|PLAYER|SHOOT AGAIN)/.test(hud.message)) text += ` Score ${hud.score.toLocaleString('en-US')}.`;
+      const m = messageText(hud.message, hud.messageParams);
+      text = `${m.main}${m.sub ? `. ${m.sub}` : ''}.`;
+      if (/^(firstBall|nextBall|nextPlayer|shootAgain)/.test(hud.message)) text += ` ${fmt(hud.score)}.`;
     }
     if (text && text !== lastAnnounced.current) {
       lastAnnounced.current = text;
       setAnnouncement(text);
     }
-  }, [settings.announce, hud.demo, hud.phase, hud.message, hud.subMessage, hud.score, hud.scores]);
+  }, [settings.announce, hud.demo, hud.phase, hud.message, hud.messageParams, hud.score, hud.scores]);
 
   useEffect(() => {
     controller.fpsEl = settings.showFps ? fpsRef.current : null;
