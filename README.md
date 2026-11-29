@@ -9,11 +9,65 @@ A small **Go** server serves the game and keeps a shared high-score list.
 
 ![Table selection menu](docs/menu.png)
 
-| 3D – realistic | 3D – arcade |
-| --- | --- |
-| ![Dragon's Keep in the realistic 3D style](docs/3d-realistic.png) | ![Arcane Carnival in the arcade 3D style](docs/3d-arcade.png) |
+See the [table gallery](#table-gallery) for screenshots of all ten tables in 2D and 3D.
 
-![Arcane Carnival in the 2D view](docs/gameplay.png)
+## Table gallery
+
+All ten tables, each shown in the 2D top-down view and in 3D. The 3D column alternates between the realistic and arcade styles. ★ marks the premium tables.
+
+<table>
+<tr><th>Table</th><th>2D</th><th>3D</th></tr>
+<tr>
+<td width="34%"><b>Wizard's Tower</b><br><sub>Classic layout: 3 bumpers, a centre drop-target bank, a left habitrail ramp, a saucer and a right orbit.</sub><br><sub>3D shown in the <i>realistic</i> style.</sub></td>
+<td align="center"><img src="docs/tables/wizards-tower.jpg" alt="Wizard's Tower in the 2D view" width="200"></td>
+<td align="center"><img src="docs/tables/wizards-tower-3d.jpg" alt="Wizard's Tower in the 3D realistic view" width="220"></td>
+</tr>
+<tr>
+<td width="34%"><b>Crystal Cavern</b><br><sub>4 top lanes, 4 bumpers, a side target bank, a right ramp and a left saucer.</sub><br><sub>3D shown in the <i>arcade</i> style.</sub></td>
+<td align="center"><img src="docs/tables/crystal-cavern.jpg" alt="Crystal Cavern in the 2D view" width="200"></td>
+<td align="center"><img src="docs/tables/crystal-cavern-3d.jpg" alt="Crystal Cavern in the 3D arcade view" width="220"></td>
+</tr>
+<tr>
+<td width="34%"><b>Starfall Arcade</b><br><sub>5-bumper cluster, an angled target bank, a left ramp, an upper flipper and the widest drain.</sub><br><sub>3D shown in the <i>realistic</i> style.</sub></td>
+<td align="center"><img src="docs/tables/starfall-arcade.jpg" alt="Starfall Arcade in the 2D view" width="200"></td>
+<td align="center"><img src="docs/tables/starfall-arcade-3d.jpg" alt="Starfall Arcade in the 3D realistic view" width="220"></td>
+</tr>
+<tr>
+<td width="34%"><b>Thunder Forge</b><br><sub>No ramps: twin saucers, a left orbit, a target bank on the right wall and wide outlanes.</sub><br><sub>3D shown in the <i>arcade</i> style.</sub></td>
+<td align="center"><img src="docs/tables/thunder-forge.jpg" alt="Thunder Forge in the 2D view" width="200"></td>
+<td align="center"><img src="docs/tables/thunder-forge-3d.jpg" alt="Thunder Forge in the 3D arcade view" width="220"></td>
+</tr>
+<tr>
+<td width="34%"><b>Dragon's Keep</b><br><sub>4 flippers, a patrolling dragon, a spinner orbit, 2 stand-up groups, a right ramp and ball-lock multiball.</sub><br><sub>3D shown in the <i>realistic</i> style.</sub></td>
+<td align="center"><img src="docs/tables/dragons-keep.jpg" alt="Dragon's Keep in the 2D view" width="200"></td>
+<td align="center"><img src="docs/tables/dragons-keep-3d.jpg" alt="Dragon's Keep in the 3D realistic view" width="220"></td>
+</tr>
+<tr>
+<td width="34%"><b>Clockwork Observatory</b><br><sub>3 flippers, a captive ball, a vortex disc, two spinners and 9 stand-up targets.</sub><br><sub>3D shown in the <i>arcade</i> style.</sub></td>
+<td align="center"><img src="docs/tables/clockwork-observatory.jpg" alt="Clockwork Observatory in the 2D view" width="200"></td>
+<td align="center"><img src="docs/tables/clockwork-observatory-3d.jpg" alt="Clockwork Observatory in the 3D arcade view" width="220"></td>
+</tr>
+<tr>
+<td width="34%"><b>Arcane Carnival</b><br><sub>4 flippers, two ramps with spinners at their entrances, 6 stand-ups and ball-lock multiball.</sub><br><sub>3D shown in the <i>realistic</i> style.</sub></td>
+<td align="center"><img src="docs/tables/arcane-carnival.jpg" alt="Arcane Carnival in the 2D view" width="200"></td>
+<td align="center"><img src="docs/tables/arcane-carnival-3d.jpg" alt="Arcane Carnival in the 3D realistic view" width="220"></td>
+</tr>
+<tr>
+<td width="34%"><b>Celestial Citadel</b> ★<br><sub>3 ramps (one guarded by 4 drop targets), 6 bumpers, 4 flippers, 3 spinners, 5 lanes, vortex, ball lock.</sub><br><sub>3D shown in the <i>arcade</i> style.</sub></td>
+<td align="center"><img src="docs/tables/celestial-citadel.jpg" alt="Celestial Citadel in the 2D view" width="200"></td>
+<td align="center"><img src="docs/tables/celestial-citadel-3d.jpg" alt="Celestial Citadel in the 3D arcade view" width="220"></td>
+</tr>
+<tr>
+<td width="34%"><b>Leviathan Depths</b> ★<br><sub>5-bumper reef, the Kraken (6 hits), a captive pearl, 2 ramps, 4 flippers, 4 drop targets, ball lock.</sub><br><sub>3D shown in the <i>realistic</i> style.</sub></td>
+<td align="center"><img src="docs/tables/leviathan-depths.jpg" alt="Leviathan Depths in the 2D view" width="200"></td>
+<td align="center"><img src="docs/tables/leviathan-depths-3d.jpg" alt="Leviathan Depths in the 3D realistic view" width="220"></td>
+</tr>
+<tr>
+<td width="34%"><b>Grand Arcanum</b> ★<br><sub>2 ramps + orbit, 5 bumpers, 4 flippers, 5 drop targets, Golem, captive orb, vortex, 3 spinners, ball lock.</sub><br><sub>3D shown in the <i>arcade</i> style.</sub></td>
+<td align="center"><img src="docs/tables/grand-arcanum.jpg" alt="Grand Arcanum in the 2D view" width="200"></td>
+<td align="center"><img src="docs/tables/grand-arcanum-3d.jpg" alt="Grand Arcanum in the 3D arcade view" width="220"></td>
+</tr>
+</table>
 
 ## Features
 
