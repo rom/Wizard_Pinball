@@ -1,0 +1,165 @@
+// Command wizard_pinball serves the Wizard Pinball browser game and its
+// high score API.
+//
+//	wizard_pinball -addr 0.0.0.0 -port 8080 -data ./data/highscores.json
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io/fs"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/rom/wizard_pinball/internal/scores"
+	"github.com/rom/wizard_pinball/web"
+)
+
+type config struct {
+	addr   string
+	port   int
+	data   string
+	static string
+}
+
+func envOr(key, dflt string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return dflt
+}
+
+func parseFlags(args []string) (config, error) {
+	fsFlags := flag.NewFlagSet("wizard_pinball", flag.ContinueOnError)
+	var c config
+	defPort, err := strconv.Atoi(envOr("PINBALL_PORT", "8080"))
+	if err != nil {
+		return c, fmt.Errorf("invalid PINBALL_PORT: %w", err)
+	}
+	fsFlags.StringVar(&c.addr, "addr", envOr("PINBALL_ADDR", "127.0.0.1"), "address (interface) to listen on, e.g. 127.0.0.1, 0.0.0.0 or ::")
+	fsFlags.IntVar(&c.port, "port", defPort, "TCP port to listen on")
+	fsFlags.StringVar(&c.data, "data", envOr("PINBALL_DATA", "data/highscores.json"), "high score file (empty = keep scores in memory)")
+	fsFlags.StringVar(&c.static, "static", "", "serve the front-end from this directory instead of the embedded build")
+	fsFlags.Usage = func() {
+		fmt.Fprintf(fsFlags.Output(), "Usage: wizard_pinball [flags]\n\nServes the Wizard Pinball game in the browser.\n\nFlags:\n")
+		fsFlags.PrintDefaults()
+	}
+	if err := fsFlags.Parse(args); err != nil {
+		return c, err
+	}
+	if c.port < 0 || c.port > 65535 {
+		return c, fmt.Errorf("port %d out of range", c.port)
+	}
+	return c, nil
+}
+
+func newMux(store *scores.Store, static fs.FS) *http.ServeMux {
+	mux := http.NewServeMux()
+	mux.Handle("/api/highscores", store.Handler())
+	mux.HandleFunc("/api/health", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"status":"ok"}`))
+	})
+	files := http.FileServerFS(static)
+	mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/assets/") {
+			// Vite emits content-hashed file names.
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		} else {
+			w.Header().Set("Cache-Control", "no-cache")
+		}
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		files.ServeHTTP(w, r)
+	}))
+	return mux
+}
+
+func logRequests(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		next.ServeHTTP(w, r)
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			log.Printf("%s %s (%s)", r.Method, r.URL.Path, time.Since(start).Round(time.Microsecond))
+		}
+	})
+}
+
+func run(args []string) error {
+	cfg, err := parseFlags(args)
+	if err != nil {
+		return err
+	}
+	var static fs.FS
+	if cfg.static != "" {
+		static = os.DirFS(cfg.static)
+	} else {
+		static, err = web.Dist()
+		if err != nil {
+			return err
+		}
+	}
+	if _, err := fs.Stat(static, "index.html"); err != nil {
+		return errors.New("front-end build not found: run `make build` (or pass -static web/dist)")
+	}
+	store, err := scores.Open(cfg.data)
+	if err != nil {
+		return err
+	}
+
+	listen := net.JoinHostPort(cfg.addr, strconv.Itoa(cfg.port))
+	ln, err := net.Listen("tcp", listen)
+	if err != nil {
+		return err
+	}
+	srv := &http.Server{
+		Handler:           logRequests(newMux(store, static)),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
+
+	host := cfg.addr
+	if host == "" || host == "0.0.0.0" || host == "::" {
+		host = "localhost"
+	}
+	log.Printf("Wizard Pinball listening on %s – open http://%s/", ln.Addr(), net.JoinHostPort(host, strconv.Itoa(ln.Addr().(*net.TCPAddr).Port)))
+	if cfg.data != "" {
+		log.Printf("high scores stored in %s", cfg.data)
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	errc := make(chan error, 1)
+	go func() { errc <- srv.Serve(ln) }()
+	select {
+	case err := <-errc:
+		if errors.Is(err, http.ErrServerClosed) {
+			return nil
+		}
+		return err
+	case <-ctx.Done():
+		log.Print("shutting down")
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		return srv.Shutdown(shutdownCtx)
+	}
+}
+
+func main() {
+	if err := run(os.Args[1:]); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return
+		}
+		log.Fatal(err)
+	}
+}

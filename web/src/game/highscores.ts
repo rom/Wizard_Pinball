@@ -1,0 +1,116 @@
+import type { Difficulty } from './types';
+
+export interface ScoreEntry {
+  name: string;
+  score: number;
+  table: string;
+  difficulty: Difficulty;
+  date: string;
+}
+
+export const MAX_ENTRIES = 10;
+const KEY = 'wizard-pinball.highscores.v1';
+const NAME_KEY = 'wizard-pinball.player-name';
+
+type Store = Record<string, ScoreEntry[]>;
+
+const listKey = (table: string, difficulty: Difficulty) => `${table}|${difficulty}`;
+
+function readStore(): Store {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as Store) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeStore(s: Store): void {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(s));
+  } catch {
+    /* ignore */
+  }
+}
+
+export function localScores(table: string, difficulty: Difficulty): ScoreEntry[] {
+  const list = readStore()[listKey(table, difficulty)];
+  return Array.isArray(list) ? list.filter((e) => typeof e.score === 'number').slice(0, MAX_ENTRIES) : [];
+}
+
+export function bestLocal(table: string, difficulty: Difficulty): number {
+  return localScores(table, difficulty)[0]?.score ?? 0;
+}
+
+export function qualifies(list: ScoreEntry[], score: number): boolean {
+  if (score <= 0) return false;
+  return list.length < MAX_ENTRIES || score > list[list.length - 1].score;
+}
+
+/** Insert into the local list; returns the 0-based rank or -1. */
+export function addLocal(entry: ScoreEntry): number {
+  const s = readStore();
+  const k = listKey(entry.table, entry.difficulty);
+  const list = [...(s[k] ?? []), entry].sort((a, b) => b.score - a.score).slice(0, MAX_ENTRIES);
+  s[k] = list;
+  writeStore(s);
+  return list.indexOf(entry);
+}
+
+export function clearLocal(): void {
+  writeStore({});
+}
+
+export function savedName(): string {
+  try {
+    return localStorage.getItem(NAME_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export function saveName(n: string): void {
+  try {
+    localStorage.setItem(NAME_KEY, n);
+  } catch {
+    /* ignore */
+  }
+}
+
+export function cleanName(n: string): string {
+  return n
+    .replace(/[^\p{L}\p{N} _.\-!]/gu, '')
+    .trim()
+    .slice(0, 12);
+}
+
+// ----------------------------------------------------------------- server API
+
+export async function fetchGlobal(table: string, difficulty: Difficulty): Promise<ScoreEntry[] | null> {
+  try {
+    const r = await fetch(`/api/highscores?table=${encodeURIComponent(table)}&difficulty=${encodeURIComponent(difficulty)}`, {
+      headers: { Accept: 'application/json' },
+    });
+    if (!r.ok) return null;
+    const data = (await r.json()) as { entries?: ScoreEntry[] };
+    return Array.isArray(data.entries) ? data.entries : [];
+  } catch {
+    return null;
+  }
+}
+
+export async function submitGlobal(entry: ScoreEntry): Promise<{ rank: number; entries: ScoreEntry[] } | null> {
+  try {
+    const r = await fetch('/api/highscores', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ name: entry.name, score: entry.score, table: entry.table, difficulty: entry.difficulty }),
+    });
+    if (!r.ok) return null;
+    return (await r.json()) as { rank: number; entries: ScoreEntry[] };
+  } catch {
+    return null;
+  }
+}
