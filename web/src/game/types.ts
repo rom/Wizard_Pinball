@@ -157,7 +157,7 @@ export interface TableLayout {
   spinners?: SpinnerDef[];
   toys?: ToyDef[];
   /** "premium" tables are the big, feature-packed ones (badge in the menu). */
-  tier?: 'standard' | 'premium';
+  tier?: 'standard' | 'premium' | 'custom';
   /** Ball lock for multiball: qualifying shots light the lock, the lock saucer locks balls. */
   lock?: LockDef;
 }

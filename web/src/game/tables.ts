@@ -1,5 +1,6 @@
 import { CX, PF_LEFT, add, mirror, norm, scale, sub, v } from './geometry';
 import type { LowerDef, Pt, TableLayout, WallDef } from './types';
+import { getCustomTable } from './customTables';
 
 // ---------------------------------------------------------------------------
 // Lower playfield generator: flippers, return lanes (inlanes), outlanes and
@@ -132,7 +133,7 @@ export function buildLower(lower: LowerDef, lengthScale: number): LowerGeom {
 // ---------------------------------------------------------------------------
 // Ramps shared between layouts
 // ---------------------------------------------------------------------------
-const LEFT_RAMP: Pt[] = [
+export const LEFT_RAMP: Pt[] = [
   v(4.7, 19.2),
   v(4.6, 13.5),
   v(4.3, 9.4),
@@ -145,11 +146,11 @@ const LEFT_RAMP: Pt[] = [
 ];
 
 /** A short ramp straight up the middle that drops the ball out at the top, into the upper playfield. */
-const CENTER_RAMP: Pt[] = [v(9.6, 21.1), v(9.65, 17.5), v(9.85, 13.5), v(9.75, 10.0), v(9.6, 7.5)];
+export const CENTER_RAMP: Pt[] = [v(9.6, 21.1), v(9.65, 17.5), v(9.85, 13.5), v(9.75, 10.0), v(9.6, 7.5)];
 
-const LEFT_ORBIT: Pt[] = [v(2.5, 9.6), v(2.5, 16), v(3.2, 18.2)];
+export const LEFT_ORBIT: Pt[] = [v(2.5, 9.6), v(2.5, 16), v(3.2, 18.2)];
 
-const RIGHT_RAMP: Pt[] = LEFT_RAMP.map((p) => mirror(p)).map((p, i) => (i >= 6 ? v(p.x - 0.0, p.y) : p));
+export const RIGHT_RAMP: Pt[] = LEFT_RAMP.map((p) => mirror(p)).map((p, i) => (i >= 6 ? v(p.x - 0.0, p.y) : p));
 
 // ---------------------------------------------------------------------------
 // Layouts
@@ -581,8 +582,9 @@ export function laneGuides(layout: TableLayout): [Pt, Pt][] {
   return gxs.map((gx) => [v(gx, y), v(gx, y + length)]);
 }
 
+/** A built-in table, or a custom table saved in this browser; falls back to the first built-in. */
 export function getTable(id: string): TableLayout {
-  return TABLES.find((t) => t.id === id) ?? TABLES[0];
+  return TABLES.find((t) => t.id === id) ?? getCustomTable(id) ?? TABLES[0];
 }
 
 /** Geometry for a stand-up target. */
