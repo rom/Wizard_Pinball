@@ -1,6 +1,8 @@
 import { SoundFx } from './audio';
 import { PinballEngine } from './engine';
-import type { HudSnapshot } from './engine';
+import type { HudSnapshot, TurnEnd } from './engine';
+import { FrameRecorder, Spectator } from './spectate';
+import type { Frame } from './spectate';
 import { PF_RIGHT, TABLE_H, TABLE_W } from './geometry';
 import { Renderer } from './renderer';
 import type { Quality3D, Renderer3D, Style3D } from './renderer3d';
@@ -74,6 +76,15 @@ export class GameController {
   /** Server game session for the current game (needed to submit online high scores). */
   sessionId: Promise<string | null> = Promise.resolve(null);
 
+  // online "turns" mode
+  /** Turn-based game: called when this player's turn ends (done = their game is over). */
+  onTurnEnd: ((t: TurnEnd) => void) | null = null;
+  /** Turn-based game: called ~15 times a second with a frame to relay to the watchers while it is our turn. */
+  onTurnFrame: ((f: Frame) => void) | null = null;
+  private recorder: FrameRecorder | null = null;
+  private spectator: Spectator | null = null;
+  private unsubFrames: (() => void) | null = null;
+
   constructor(settings: Settings) {
     this.settings = settings;
     this.sound.setMuted(settings.muted);
@@ -135,7 +146,7 @@ export class GameController {
   /** Build the renderer for the current engine and view setting (2D, or 3D loaded on demand). */
   private createRenderer(): void {
     const gen = ++this.rendererGen;
-    const engine = this.engine;
+    const engine = this.viewEngine;
     const use = (r: TableRenderer, view: '2d' | '3d') => {
       this.renderer?.dispose?.();
       this.renderer = r;
@@ -219,6 +230,8 @@ export class GameController {
     this.lastTs = ts;
     if (this.engine.demo) this.demoPlayer();
     this.engine.update(dt);
+    this.spectator?.tick(dt);
+    this.sendTurnFrame(ts);
     this.updateMusic();
     try {
       this.renderer?.draw();
@@ -291,7 +304,7 @@ export class GameController {
 
   /** Music plays during a game, pauses with the game and gets more intense in multiball. */
   private updateMusic(): void {
-    const e = this.engine;
+    const e = this.viewEngine;
     const want = (e.phase === 'playing' || e.phase === 'bonus') && !e.paused && !e.demo;
     if (want !== this.musicOn) {
       this.musicOn = want;
@@ -310,7 +323,7 @@ export class GameController {
   getHud = () => this.hud;
 
   private publish(): void {
-    const s = this.engine.snapshot();
+    const s = this.viewEngine.snapshot();
     const h = this.hud;
     let changed = false;
     for (const k of Object.keys(s) as (keyof HudSnapshot)[]) {
@@ -329,6 +342,9 @@ export class GameController {
   startGame(players?: number): void {
     this.sound.unlock();
     this.held.clear();
+    this.stopSpectating();
+    this.stopTurnFrames();
+    this.engine.turnBased = false;
     this.engine.startGame(players);
     this.sessionId = startSession(this.settings.tableId, this.settings.difficulty, this.engine.playerCount);
     this.sound.playMusic(true);
@@ -412,6 +428,8 @@ export class GameController {
 
   private press(action: Action, down: boolean): void {
     const e = this.engine;
+    // watching someone else's turn: only sound / view keys do anything
+    if (this.spectator && down && action !== 'mute' && action !== 'music' && action !== 'view') return;
     if (e.demo) {
       // the demo plays itself: start begins a real game, anything else brings back the menu
       if (down && action === 'start') {
@@ -547,6 +565,95 @@ export class GameController {
     this.pointerActions.delete(ev.pointerId);
     if (![...this.pointerActions.values()].includes(a)) this.press(a, false);
   };
+
+  // ------------------------------------------------------------- online turns
+  /** The engine on screen: the spectator puppet while watching, else our own. */
+  get viewEngine(): PinballEngine {
+    return this.spectator?.engine ?? this.engine;
+  }
+
+  /** Watching another player's table (see spectate()). */
+  get spectating(): boolean {
+    return this.spectator !== null;
+  }
+
+  /**
+   * Start a turn-based online game (one local player). With myTurn false the
+   * table waits (phase 'waiting') until resumeTurn(); call spectate() to watch.
+   */
+  startTurnGame(myTurn: boolean): void {
+    this.startGame(1);
+    const e = this.engine;
+    e.turnBased = true;
+    e.onTurnEnd = (t) => {
+      // the last frame shows the table at the end of the turn
+      if (this.recorder) this.onTurnFrame?.(this.recorder.capture());
+      this.stopTurnFrames();
+      this.onTurnEnd?.(t);
+    };
+    if (myTurn) this.startTurnFrames();
+    else {
+      e.waitForTurn();
+      this.publish();
+    }
+  }
+
+  /** It is our turn (again): stop watching and serve our next ball. */
+  resumeTurn(): void {
+    this.stopSpectating();
+    if (this.engine.phase !== 'waiting') return;
+    this.held.clear();
+    this.engine.resumeTurn();
+    this.startTurnFrames();
+    this.lastTs = null;
+    this.publish();
+  }
+
+  /**
+   * Show another player's table: frames from `source` drive a puppet engine
+   * that is drawn instead of ours. `source` subscribes a callback and returns an
+   * unsubscribe function (e.g. `(cb) => online.onFrame((m) => cb(m.frame))`).
+   */
+  spectate(source: (cb: (f: Frame) => void) => () => void): void {
+    this.stopSpectating();
+    const sp = new Spectator(this.settings, (n, v) => this.sound.play(n, v));
+    sp.onEngineChanged = () => {
+      if (this.spectator === sp && this.canvas) this.createRenderer();
+    };
+    this.spectator = sp;
+    this.unsubFrames = source((f) => sp.push(f));
+    this.held.clear();
+    if (this.canvas) this.createRenderer();
+    this.publish();
+  }
+
+  /** Stop watching and show our own table again. */
+  stopSpectating(): void {
+    if (!this.spectator) return;
+    this.unsubFrames?.();
+    this.unsubFrames = null;
+    this.spectator = null;
+    if (this.canvas) this.createRenderer();
+    this.publish();
+  }
+
+  private startTurnFrames(): void {
+    this.stopTurnFrames();
+    this.recorder = new FrameRecorder(this.engine);
+  }
+
+  private stopTurnFrames(): void {
+    this.recorder?.dispose();
+    this.recorder = null;
+  }
+
+  private sendTurnFrame(ts: number): void {
+    const r = this.recorder;
+    if (!r || !this.onTurnFrame) return;
+    if (r.engine !== this.engine) return this.stopTurnFrames();
+    const f = r.poll(ts);
+    if (f) this.onTurnFrame(f);
+  }
 
   /** Used by on-screen buttons. */
   virtualPress(action: Action, down: boolean): void {
