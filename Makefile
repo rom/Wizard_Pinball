@@ -4,6 +4,7 @@
 #   make run        build and start the server (ADDR / PORT / DATA configurable)
 #   make dev        hot-reloading front-end + API server for development
 #   make test       Go + TypeScript tests
+#   make docker-run build and run the Docker image (see docs/DEPLOY.md)
 #
 # Examples:
 #   make run PORT=9000
@@ -13,13 +14,14 @@ ADDR ?= 127.0.0.1
 PORT ?= 8080
 DATA ?= data/highscores.json
 BIN  ?= bin/wizard_pinball
+IMAGE ?= wizard-pinball
 
 WEB_DIR := web
 WEB_SRC := $(shell find $(WEB_DIR)/src -type f 2>/dev/null) $(WEB_DIR)/index.html $(WEB_DIR)/package.json $(WEB_DIR)/vite.config.ts
 GO_SRC  := $(shell find . -name '*.go' -not -path './web/node_modules/*' 2>/dev/null) go.mod
 
 .DEFAULT_GOAL := build
-.PHONY: all build deps web run dev test test-go test-web typecheck lint fmt clean distclean help
+.PHONY: all build deps web run dev test test-go test-web typecheck lint fmt clean distclean help docker-build docker-run
 
 all: build
 
@@ -70,6 +72,12 @@ lint: typecheck ## gofmt check + type check
 
 fmt: ## Format Go code
 	gofmt -w $$(git ls-files '*.go')
+
+docker-build: ## Build the Docker image (IMAGE, default wizard-pinball)
+	docker build -t $(IMAGE) .
+
+docker-run: docker-build ## Run the image on PORT with high scores in the pinball-data volume
+	docker run --rm -it -p $(PORT):8080 -v pinball-data:/data --name wizard-pinball $(IMAGE)
 
 clean: ## Remove build output (bin/ and web/dist)
 	rm -rf bin

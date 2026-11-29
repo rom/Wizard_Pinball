@@ -137,9 +137,21 @@ Or run the binary directly:
 | `-port`   | `PINBALL_PORT`       | `8080`                 | TCP port (`0` picks a free port)                           |
 | `-data`   | `PINBALL_DATA`       | `data/highscores.json` | Server high-score file; empty keeps scores in memory only   |
 | `-static` | –                    | *(embedded build)*     | Serve the front end from a directory instead               |
+| `-trust-proxy` | `PINBALL_TRUST_PROXY` | off           | Rate-limit by `X-Forwarded-For` / `X-Real-IP` (behind a reverse proxy) |
 
 Command-line flags override environment variables. `./bin/wizard_pinball -h` prints the help.
 The binary is self-contained, so you can copy it to another machine and run it there.
+
+### Deployment
+
+To host the game publicly, including online matches, run it with Docker:
+
+```bash
+docker build -t wizard-pinball .
+docker run -d -p 8080:8080 -v pinball-data:/data wizard-pinball
+```
+
+[docs/DEPLOY.md](docs/DEPLOY.md) covers Docker Compose, systemd, TLS reverse proxies (Caddy, nginx with Server-Sent Events), backups and upgrades.
 
 ## How to play
 

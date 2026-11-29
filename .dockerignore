@@ -1,0 +1,17 @@
+# Keep the build context small; the image builds web/dist and the binary itself.
+.git
+.github
+.claude
+**/node_modules
+web/dist
+web/*.tsbuildinfo
+bin
+data
+docs
+*.log
+.DS_Store
+.idea
+.vscode
+Dockerfile
+docker-compose.yml
+.dockerignore
