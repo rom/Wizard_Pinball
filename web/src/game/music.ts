@@ -7,23 +7,13 @@
  * arpeggio and hats), 2 = multiball (adds a lead melody and plays faster).
  */
 
+import { SONGS } from './songs';
+import type { Song } from './songs';
+
 const midi = (n: number) => 440 * Math.pow(2, (n - 69) / 12);
 
-// i - VI - III - VII progression (A minor: Am F C G), as semitone offsets from the key root.
-const PROGRESSION: { root: number; chord: number[] }[] = [
-  { root: 0, chord: [0, 3, 7] },
-  { root: -4, chord: [0, 4, 7] },
-  { root: 3, chord: [0, 4, 7] },
-  { root: -2, chord: [0, 4, 7] },
-];
-
-// Lead melody for multiball: one entry per 8th note across the 4 bars (null = rest).
-const LEAD: (number | null)[] = [
-  12, null, 15, 14, 12, null, 10, 12,
-  8, null, 12, 15, 17, 15, 12, null,
-  15, null, 19, 17, 15, null, 12, 15,
-  14, null, 12, 10, 7, null, 10, null,
-];
+/** Softer waveforms need more gain to sound equally loud. */
+const WAVE_GAIN: Record<OscillatorType, number> = { sine: 1.6, triangle: 1.3, square: 0.8, sawtooth: 0.8, custom: 1 };
 
 export class Music {
   private ctx: AudioContext;
@@ -33,7 +23,7 @@ export class Music {
   private timer: ReturnType<typeof setInterval> | null = null;
   private nextTime = 0;
   private step = 0; // 16th-note counter
-  private key = 57; // A3
+  private song: Song = SONGS['wizards-tower'];
   intensity = 1;
   playing = false;
 
@@ -54,9 +44,15 @@ export class Music {
     this.out.gain.setTargetAtTime(target, this.ctx.currentTime, 0.15);
   }
 
-  /** Transpose the track (semitones from A). Each table gets its own key. */
-  setKey(semitones: number): void {
-    this.key = 57 + semitones;
+  /** Switch to another table's tune (starts from its first bar). */
+  setSong(song: Song): void {
+    if (song === this.song) return;
+    this.song = song;
+    this.step = 0;
+  }
+
+  get title(): string {
+    return this.song.title;
   }
 
   setIntensity(level: number): void {
@@ -84,8 +80,12 @@ export class Music {
     this.step = 0;
   }
 
+  private get stepsPerBar(): number {
+    return this.song.beatsPerBar * 4;
+  }
+
   private get stepDur(): number {
-    const bpm = this.intensity === 2 ? 132 : 116;
+    const bpm = this.intensity === 2 ? this.song.bpmMultiball : this.song.bpm;
     return 60 / bpm / 4;
   }
 
@@ -93,49 +93,52 @@ export class Music {
     if (!this.playing) return;
     // if the tab was throttled, skip ahead instead of firing a burst of notes
     if (this.nextTime < this.ctx.currentTime - 0.2) this.nextTime = this.ctx.currentTime + 0.05;
+    const loop = this.stepsPerBar * this.song.progression.length;
     while (this.nextTime < this.ctx.currentTime + 0.2) {
-      this.playStep(this.step, this.nextTime);
+      this.playStep(this.step % loop, this.nextTime);
       this.nextTime += this.stepDur;
-      this.step = (this.step + 1) % 64;
+      this.step = (this.step + 1) % loop;
     }
   }
 
   private playStep(step: number, t: number): void {
-    const bar = Math.floor(step / 16);
-    const s = step % 16;
-    const { root, chord } = PROGRESSION[bar];
-    const base = this.key + root;
+    const S = this.song;
+    const spb = this.stepsPerBar;
+    const bar = Math.floor(step / spb);
+    const s = step % spb;
+    const chord = S.progression[bar];
+    const base = S.key + chord.root;
     const I = this.intensity;
+    const d = this.stepDur;
+    const tone = (k: number) => chord.tones[k % chord.tones.length] + 12 * Math.floor(k / chord.tones.length);
 
-    // drums
-    if (s % 8 === 0) this.kick(t);
-    if (s === 8 && I >= 1) this.kick(t + this.stepDur * 0.5);
-    if (s % 8 === 4) this.snare(t, I === 0 ? 0.05 : 0.11);
-    if (I >= 1 && s % 2 === 0) this.hat(t, s % 4 === 2 ? 0.05 : 0.025);
-    if (I === 2 && s % 2 === 1) this.hat(t, 0.02);
+    // drums (hats join in from normal intensity, extra 16th hats in multiball)
+    if (S.kick.includes(s)) this.kick(t);
+    if (S.snare.includes(s)) this.snare(t, I === 0 ? 0.05 : 0.1);
+    if (I >= 1 && S.hat.includes(s)) this.hat(t, s % 4 === 2 ? 0.05 : 0.03);
+    if (I === 2 && s % 2 === 1 && !S.hat.includes(s)) this.hat(t, 0.018);
 
-    // bass: driving 8ths with an octave hop
-    if (s % 2 === 0) {
-      const n = base - 12 + (s % 8 === 6 ? 12 : 0);
-      this.voice('sawtooth', midi(n), t, this.stepDur * 1.6, 0.11, 700);
-    }
+    // bass
+    const b = S.bass[s];
+    if (b !== null && b !== undefined) this.voice(S.bassWave, midi(base - 12 + b), t, d * 1.6, 0.1 * WAVE_GAIN[S.bassWave], 700);
 
-    // pad: whole-bar chord
+    // pad: the whole chord held for the bar
     if (s === 0) {
-      for (const c of chord) this.voice('triangle', midi(base + c + 12), t, this.stepDur * 15.5, I === 0 ? 0.05 : 0.035, 2400, 0.25);
+      for (const c of chord.tones) this.voice(S.padWave, midi(base + c + 12), t, d * (spb - 0.5), (I === 0 ? 0.045 : 0.03) * WAVE_GAIN[S.padWave], 2200, 0.25);
     }
 
-    // arpeggio
     if (I >= 1) {
-      const seq = [0, 1, 2, 1, 2, 0, 1, 2];
-      const c = chord[seq[s % 8]] + (s >= 8 ? 12 : 0);
-      this.voice('square', midi(base + c + 24), t, this.stepDur * 0.9, 0.028, 3500);
+      // arpeggio
+      const a = S.arp[s];
+      if (a !== null && a !== undefined) this.voice(S.arpWave, midi(base + 12 * S.arpOctave + tone(a)), t, d * 0.9, 0.026 * WAVE_GAIN[S.arpWave], 3600);
+      // chord stabs
+      if (S.stabs?.includes(s)) for (const c of chord.tones) this.voice(S.padWave, midi(base + c + 12), t, d * 1.2, 0.03 * WAVE_GAIN[S.padWave], 3000);
     }
 
-    // multiball lead
+    // multiball lead melody (8th notes)
     if (I === 2 && s % 2 === 0) {
-      const n = LEAD[bar * 8 + s / 2];
-      if (n !== null) this.voice('sawtooth', midi(this.key + n + 12), t, this.stepDur * 1.8, 0.045, 4200, 0.01, true);
+      const n = S.lead[bar * (spb / 2) + s / 2];
+      if (n !== null && n !== undefined) this.voice(S.leadWave, midi(S.key + n + 12), t, d * 1.8, 0.042 * WAVE_GAIN[S.leadWave], 4200, 0.01, true);
     }
   }
 

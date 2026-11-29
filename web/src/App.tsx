@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GameController } from './game/controller';
 import { bestLocal } from './game/highscores';
 import { DIFFICULTIES, DIFFICULTY_PRESETS, keyLabel, loadSettings, saveSettings } from './game/settings';
+import { songFor } from './game/songs';
 import { TABLES, getTable } from './game/tables';
 import type { Action, Settings } from './game/types';
 import { Backbox, useHud } from './ui/Backbox';
@@ -422,6 +423,7 @@ export default function App() {
                   {t.tier === 'premium' && <span className="card-badge">Premium</span>}
                   <span className="card-name">{t.name}</span>
                   <span className="card-tag">{t.tagline}</span>
+                  <span className="card-tune">♪ {songFor(t.id).title}</span>
                   <span className="card-best">Best: {bestLocal(t.id, settings.difficulty).toLocaleString('en-US')}</span>
                 </button>
               ))}

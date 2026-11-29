@@ -5,7 +5,7 @@ import { PF_RIGHT, TABLE_H, TABLE_W } from './geometry';
 import { Renderer } from './renderer';
 import type { Quality3D, Renderer3D, Style3D } from './renderer3d';
 import { startSession } from './highscores';
-import { TABLES, getTable } from './tables';
+import { getTable } from './tables';
 import type { Action, Pt, Settings } from './types';
 
 type Listener = () => void;
@@ -84,10 +84,8 @@ export class GameController {
   }
 
   private createEngine(): PinballEngine {
-    // every table plays the soundtrack in its own key
-    const keys = [0, -2, 3, -5, 2, -3, 5, -4, 1, 4];
-    const idx = Math.max(0, TABLES.findIndex((t) => t.id === this.settings.tableId));
-    this.sound.setMusicKey(keys[idx % keys.length]);
+    // every table has its own tune
+    this.sound.setMusicSong(this.settings.tableId);
     return new PinballEngine(getTable(this.settings.tableId), this.settings, {
       sound: (n, v) => this.sound.play(n, v),
       gameOver: (scores) => this.onGameOver?.(scores),

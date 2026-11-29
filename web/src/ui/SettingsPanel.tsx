@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ACTIONS, DEFAULT_KEYS, DEFAULT_SETTINGS, DIFFICULTIES, DIFFICULTY_PRESETS, keyLabel } from '../game/settings';
+import { songFor } from '../game/songs';
 import { TABLES } from '../game/tables';
 import type { Action, Settings, TiltPenalty } from '../game/types';
 import { Modal } from './Modal';
@@ -321,7 +322,9 @@ export function SettingsPanel({
           <Field label={`Music volume: ${Math.round(settings.musicVolume * 100)}%`}>
             <input type="range" min={0} max={1} step={0.05} value={settings.musicVolume} disabled={!settings.musicEnabled} onChange={(e) => set('musicVolume', +e.target.value)} />
           </Field>
-          <p className="hint">The soundtrack is synthesized live, plays in a different key on each table and speeds up during multiball.</p>
+          <p className="hint">
+            Every table has its own tune, synthesized live; it speeds up and adds a lead melody during multiball. This table plays <b>“{songFor(settings.tableId).title}”</b>.
+          </p>
         </div>
       )}
 

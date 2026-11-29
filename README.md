@@ -18,52 +18,52 @@ All ten tables, each shown in the 2D top-down view and in 3D. The 3D column alte
 <table>
 <tr><th>Table</th><th>2D</th><th>3D</th></tr>
 <tr>
-<td width="34%"><b>Wizard's Tower</b><br><sub>Classic layout: 3 bumpers, a centre drop-target bank, a left habitrail ramp, a saucer and a right orbit.</sub><br><sub>3D shown in the <i>realistic</i> style.</sub></td>
+<td width="34%"><b>Wizard's Tower</b><br><sub>Classic layout: 3 bumpers, a centre drop-target bank, a left habitrail ramp, a saucer and a right orbit.</sub><br><sub>3D shown in the <i>realistic</i> style.</sub><br><sub>♪ <i>Spellbook</i> (A minor, 116 BPM)</sub></td>
 <td align="center"><img src="docs/tables/wizards-tower.jpg" alt="Wizard's Tower in the 2D view" width="200"></td>
 <td align="center"><img src="docs/tables/wizards-tower-3d.jpg" alt="Wizard's Tower in the 3D realistic view" width="220"></td>
 </tr>
 <tr>
-<td width="34%"><b>Crystal Cavern</b><br><sub>4 top lanes, 4 bumpers, a side target bank, a right ramp and a left saucer.</sub><br><sub>3D shown in the <i>arcade</i> style.</sub></td>
+<td width="34%"><b>Crystal Cavern</b><br><sub>4 top lanes, 4 bumpers, a side target bank, a right ramp and a left saucer.</sub><br><sub>3D shown in the <i>arcade</i> style.</sub><br><sub>♪ <i>Crystal Echoes</i> (E dorian, 100 BPM)</sub></td>
 <td align="center"><img src="docs/tables/crystal-cavern.jpg" alt="Crystal Cavern in the 2D view" width="200"></td>
 <td align="center"><img src="docs/tables/crystal-cavern-3d.jpg" alt="Crystal Cavern in the 3D arcade view" width="220"></td>
 </tr>
 <tr>
-<td width="34%"><b>Starfall Arcade</b><br><sub>5-bumper cluster, an angled target bank, a left ramp, an upper flipper and the widest drain.</sub><br><sub>3D shown in the <i>realistic</i> style.</sub></td>
+<td width="34%"><b>Starfall Arcade</b><br><sub>5-bumper cluster, an angled target bank, a left ramp, an upper flipper and the widest drain.</sub><br><sub>3D shown in the <i>realistic</i> style.</sub><br><sub>♪ <i>Starfall</i> (C major, 128 BPM)</sub></td>
 <td align="center"><img src="docs/tables/starfall-arcade.jpg" alt="Starfall Arcade in the 2D view" width="200"></td>
 <td align="center"><img src="docs/tables/starfall-arcade-3d.jpg" alt="Starfall Arcade in the 3D realistic view" width="220"></td>
 </tr>
 <tr>
-<td width="34%"><b>Thunder Forge</b><br><sub>No ramps: twin saucers, a left orbit, a target bank on the right wall and wide outlanes.</sub><br><sub>3D shown in the <i>arcade</i> style.</sub></td>
+<td width="34%"><b>Thunder Forge</b><br><sub>No ramps: twin saucers, a left orbit, a target bank on the right wall and wide outlanes.</sub><br><sub>3D shown in the <i>arcade</i> style.</sub><br><sub>♪ <i>Thunder Forge</i> (D phrygian, 138 BPM)</sub></td>
 <td align="center"><img src="docs/tables/thunder-forge.jpg" alt="Thunder Forge in the 2D view" width="200"></td>
 <td align="center"><img src="docs/tables/thunder-forge-3d.jpg" alt="Thunder Forge in the 3D arcade view" width="220"></td>
 </tr>
 <tr>
-<td width="34%"><b>Dragon's Keep</b><br><sub>4 flippers, a patrolling dragon, a spinner orbit, 2 stand-up groups, a right ramp and ball-lock multiball.</sub><br><sub>3D shown in the <i>realistic</i> style.</sub></td>
+<td width="34%"><b>Dragon's Keep</b><br><sub>4 flippers, a patrolling dragon, a spinner orbit, 2 stand-up groups, a right ramp and ball-lock multiball.</sub><br><sub>3D shown in the <i>realistic</i> style.</sub><br><sub>♪ <i>Dragon March</i> (G harmonic minor, 96 BPM)</sub></td>
 <td align="center"><img src="docs/tables/dragons-keep.jpg" alt="Dragon's Keep in the 2D view" width="200"></td>
 <td align="center"><img src="docs/tables/dragons-keep-3d.jpg" alt="Dragon's Keep in the 3D realistic view" width="220"></td>
 </tr>
 <tr>
-<td width="34%"><b>Clockwork Observatory</b><br><sub>3 flippers, a captive ball, a vortex disc, two spinners and 9 stand-up targets.</sub><br><sub>3D shown in the <i>arcade</i> style.</sub></td>
+<td width="34%"><b>Clockwork Observatory</b><br><sub>3 flippers, a captive ball, a vortex disc, two spinners and 9 stand-up targets.</sub><br><sub>3D shown in the <i>arcade</i> style.</sub><br><sub>♪ <i>Clockwork</i> (F lydian, 108 BPM)</sub></td>
 <td align="center"><img src="docs/tables/clockwork-observatory.jpg" alt="Clockwork Observatory in the 2D view" width="200"></td>
 <td align="center"><img src="docs/tables/clockwork-observatory-3d.jpg" alt="Clockwork Observatory in the 3D arcade view" width="220"></td>
 </tr>
 <tr>
-<td width="34%"><b>Arcane Carnival</b><br><sub>4 flippers, two ramps with spinners at their entrances, 6 stand-ups and ball-lock multiball.</sub><br><sub>3D shown in the <i>realistic</i> style.</sub></td>
+<td width="34%"><b>Arcane Carnival</b><br><sub>4 flippers, two ramps with spinners at their entrances, 6 stand-ups and ball-lock multiball.</sub><br><sub>3D shown in the <i>realistic</i> style.</sub><br><sub>♪ <i>Arcane Carnival Waltz</i> (B♭ major, 3/4 waltz)</sub></td>
 <td align="center"><img src="docs/tables/arcane-carnival.jpg" alt="Arcane Carnival in the 2D view" width="200"></td>
 <td align="center"><img src="docs/tables/arcane-carnival-3d.jpg" alt="Arcane Carnival in the 3D realistic view" width="220"></td>
 </tr>
 <tr>
-<td width="34%"><b>Celestial Citadel</b> ★<br><sub>3 ramps (one guarded by 4 drop targets), 6 bumpers, 4 flippers, 3 spinners, 5 lanes, vortex, ball lock.</sub><br><sub>3D shown in the <i>arcade</i> style.</sub></td>
+<td width="34%"><b>Celestial Citadel</b> ★<br><sub>3 ramps (one guarded by 4 drop targets), 6 bumpers, 4 flippers, 3 spinners, 5 lanes, vortex, ball lock.</sub><br><sub>3D shown in the <i>arcade</i> style.</sub><br><sub>♪ <i>Celestial</i> (A lydian, 88 BPM)</sub></td>
 <td align="center"><img src="docs/tables/celestial-citadel.jpg" alt="Celestial Citadel in the 2D view" width="200"></td>
 <td align="center"><img src="docs/tables/celestial-citadel-3d.jpg" alt="Celestial Citadel in the 3D arcade view" width="220"></td>
 </tr>
 <tr>
-<td width="34%"><b>Leviathan Depths</b> ★<br><sub>5-bumper reef, the Kraken (6 hits), a captive pearl, 2 ramps, 4 flippers, 4 drop targets, ball lock.</sub><br><sub>3D shown in the <i>realistic</i> style.</sub></td>
+<td width="34%"><b>Leviathan Depths</b> ★<br><sub>5-bumper reef, the Kraken (6 hits), a captive pearl, 2 ramps, 4 flippers, 4 drop targets, ball lock.</sub><br><sub>3D shown in the <i>realistic</i> style.</sub><br><sub>♪ <i>Abyss</i> (C minor, 80 BPM)</sub></td>
 <td align="center"><img src="docs/tables/leviathan-depths.jpg" alt="Leviathan Depths in the 2D view" width="200"></td>
 <td align="center"><img src="docs/tables/leviathan-depths-3d.jpg" alt="Leviathan Depths in the 3D realistic view" width="220"></td>
 </tr>
 <tr>
-<td width="34%"><b>Grand Arcanum</b> ★<br><sub>2 ramps + orbit, 5 bumpers, 4 flippers, 5 drop targets, Golem, captive orb, vortex, 3 spinners, ball lock.</sub><br><sub>3D shown in the <i>arcade</i> style.</sub></td>
+<td width="34%"><b>Grand Arcanum</b> ★<br><sub>2 ramps + orbit, 5 bumpers, 4 flippers, 5 drop targets, Golem, captive orb, vortex, 3 spinners, ball lock.</sub><br><sub>3D shown in the <i>arcade</i> style.</sub><br><sub>♪ <i>Grand Arcanum</i> (D minor, 124 BPM)</sub></td>
 <td align="center"><img src="docs/tables/grand-arcanum.jpg" alt="Grand Arcanum in the 2D view" width="200"></td>
 <td align="center"><img src="docs/tables/grand-arcanum-3d.jpg" alt="Grand Arcanum in the 3D arcade view" width="220"></td>
 </tr>
@@ -91,7 +91,7 @@ All ten tables, each shown in the 2D top-down view and in 3D. The 3D column alte
 - **Ten table layouts**, including three **premium** tables with more of everything, each with a different number and placement of flippers, bumpers, targets, lanes, ramps, toys and drains.
 - **Multiball:** by advancing multiball, or on some tables by **locking balls** in a lock saucer.
 - **Rules:** a configurable number of balls (3 by default), end-of-ball bonus with a multiplier, a target bank bonus, multiball with jackpots, ball save, extra ball, tilt, and a game-over screen.
-- **Background music:** a synthesized soundtrack that plays in a different key on each table, pauses with the game and speeds up during multiball. It has its own on/off button and volume.
+- **Background music – a tune per table:** every table has its own synthesized song (no audio files), each with its own tempo, key and scale, chords, bass line, drum groove, instruments and melody. Examples: Arcane Carnival is a 3/4 waltz, Thunder Forge chugs along at 138 BPM, and Leviathan Depths is a slow, deep "Abyss" with sonar pings. The music pauses with the game, gets calmer during the bonus count and tilt, and speeds up with a lead melody during multiball. It has its own on/off button and volume.
 - **Feedback:** synthesized sound effects (no audio files), flashing lamps and inserts, a dot-matrix-style score display, floating score pop-ups, particles, and bumper and slingshot animations.
 - **1–4 players** taking alternating turns, like a real machine: each player has their own score, balls, extra balls and table progress (lit lanes, dropped targets, locks…), and the game-over screen names the winner.
 - **High scores:** saved on this device (localStorage) and on the server. Every player who makes the list enters a name. The server list is protected against casually faked scores (see below).
@@ -301,7 +301,8 @@ web/src/game/renderer.ts   2D canvas renderer (cached static layers, lights, par
 web/src/game/renderer3d.ts 3D renderer (three.js, loaded on demand): fixed camera, realistic/arcade styles
 web/src/ui/Logo.tsx        Logotype (SVG); web/public/favicon.svg is the emblem / favicon
 web/src/game/audio.ts      Web Audio synthesized sound effects
-web/src/game/music.ts      Procedural background music (scheduled synth track)
+web/src/game/music.ts      Procedural music synthesizer (scheduled notes)
+web/src/game/songs.ts      One tune per table (tempo, chords, patterns, melody)
 web/src/game/controller.ts Game loop, input, pause, FPS monitor / auto 3D quality, attract-mode auto-player
 web/src/game/online.ts     Online match client (REST + EventSource)
 web/src/ui/                React UI: backbox, menus, settings, high scores
