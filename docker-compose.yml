@@ -1,0 +1,19 @@
+# Example: docker compose up -d --build
+# Then open http://localhost:8080/ (put a TLS reverse proxy in front for public
+# hosting and set PINBALL_TRUST_PROXY=1; see docs/DEPLOY.md).
+name: wizard-pinball
+
+services:
+  pinball:
+    build: .
+    image: wizard-pinball:latest
+    restart: unless-stopped
+    ports:
+      - "8080:8080"           # use "127.0.0.1:8080:8080" when a proxy on this host fronts it
+    environment:
+      PINBALL_TRUST_PROXY: "0" # set to "1" only behind a reverse proxy
+    volumes:
+      - pinball-data:/data    # high scores (/data/highscores.json)
+
+volumes:
+  pinball-data:

@@ -1,6 +1,9 @@
 import { SoundFx } from './audio';
+import { buzz, listGamepads, readGamepads } from './gamepad';
 import { PinballEngine } from './engine';
-import type { HudSnapshot } from './engine';
+import type { GameStats, HudSnapshot, TurnEnd } from './engine';
+import { FrameRecorder, Spectator } from './spectate';
+import type { Frame } from './spectate';
 import { PF_RIGHT, TABLE_H, TABLE_W } from './geometry';
 import { Renderer } from './renderer';
 import type { Quality3D, Renderer3D, Style3D } from './renderer3d';
@@ -9,6 +12,22 @@ import { getTable } from './tables';
 import type { Action, Pt, Settings } from './types';
 
 type Listener = () => void;
+
+/** What a finished game looked like (for stats and achievements). */
+export interface FinishedGame {
+  tableId: string;
+  difficulty: Settings['difficulty'];
+  ballsPerGame: number;
+  stats: GameStats;
+  durationSec: number;
+}
+
+export interface StartOptions {
+  /** Settings enforced for this game only (daily challenge). */
+  overrides?: Partial<Settings>;
+  /** High-score list the game is submitted to (defaults to the table id). */
+  scoreTable?: string;
+}
 
 /** What the controller needs from a 2D or 3D table renderer. */
 interface TableRenderer {
@@ -73,6 +92,20 @@ export class GameController {
   private musicOn = false;
   /** Server game session for the current game (needed to submit online high scores). */
   sessionId: Promise<string | null> = Promise.resolve(null);
+  /** Settings enforced for the current game only (daily challenge), or null. */
+  overrides: Partial<Settings> | null = null;
+  /** Called when a gamepad connects (name) or disconnects (null). */
+  onGamepad: ((name: string | null) => void) | null = null;
+  private padHeld = new Set<Action>();
+
+  // online "turns" mode
+  /** Turn-based game: called when this player's turn ends (done = their game is over). */
+  onTurnEnd: ((t: TurnEnd) => void) | null = null;
+  /** Turn-based game: called ~15 times a second with a frame to relay to the watchers while it is our turn. */
+  onTurnFrame: ((f: Frame) => void) | null = null;
+  private recorder: FrameRecorder | null = null;
+  private spectator: Spectator | null = null;
+  private unsubFrames: (() => void) | null = null;
 
   constructor(settings: Settings) {
     this.settings = settings;
@@ -83,13 +116,34 @@ export class GameController {
     this.hud = this.engine.snapshot();
   }
 
+  /** The settings the engine runs with: the player's, plus any per-game overrides. */
+  get gameSettings(): Settings {
+    return this.overrides ? { ...this.settings, ...this.overrides } : { ...this.settings };
+  }
+
   private createEngine(): PinballEngine {
+    const s = this.gameSettings;
     // every table has its own tune
-    this.sound.setMusicSong(this.settings.tableId);
-    return new PinballEngine(getTable(this.settings.tableId), this.settings, {
-      sound: (n, v) => this.sound.play(n, v),
+    this.sound.setMusicSong(s.tableId);
+    return new PinballEngine(getTable(s.tableId), s, {
+      sound: (n, v) => {
+        this.sound.play(n, v);
+        if (this.settings.vibration) buzz(n, true);
+      },
       gameOver: (scores) => this.onGameOver?.(scores),
     });
+  }
+
+  /** Stats of the game that just ended (or is running). */
+  finishedGame(): FinishedGame {
+    const e = this.engine;
+    return {
+      tableId: e.settings.tableId,
+      difficulty: e.settings.difficulty,
+      ballsPerGame: e.settings.ballsPerGame,
+      stats: { ...e.gameStats },
+      durationSec: Math.max(0, e.time - e.gameStartTime),
+    };
   }
 
   // ------------------------------------------------------------- lifecycle
@@ -108,6 +162,35 @@ export class GameController {
     this.lastTs = null;
     this.raf = requestAnimationFrame(this.frame);
     if (document.fonts?.ready) void document.fonts.ready.then(() => this.renderer?.rebuild());
+    window.addEventListener('gamepadconnected', this.onPadConnected);
+    window.addEventListener('gamepaddisconnected', this.onPadDisconnected);
+  }
+
+  private onPadConnected = (ev: GamepadEvent) => this.onGamepad?.(ev.gamepad.id.replace(/\s*\(.*$/, '') || 'Gamepad');
+  private onPadDisconnected = () => this.onGamepad?.(listGamepads().length ? listGamepads()[0].id : null);
+
+  /** Poll the gamepads once per frame and turn button edges into actions. */
+  private pollGamepads(): void {
+    if (typeof navigator === 'undefined' || !navigator.getGamepads) return;
+    const now = this.inputBlocked ? new Set<Action>() : readGamepads();
+    if (now.size === 0 && this.padHeld.size === 0) return;
+    for (const a of now) {
+      if (this.padHeld.has(a)) continue;
+      this.sound.unlock();
+      if (a === 'start') {
+        const e = this.engine;
+        // Start: pause / resume during a game, start one otherwise
+        this.press((e.phase === 'playing' || e.phase === 'bonus') && !e.demo ? 'pause' : 'start', true);
+      } else this.press(a, true);
+    }
+    for (const a of this.padHeld) {
+      if (now.has(a)) continue;
+      if (a === 'start') {
+        this.held.delete('pause');
+        this.held.delete('start');
+      } else this.press(a, false);
+    }
+    this.padHeld = now;
   }
 
   detach(): void {
@@ -122,6 +205,8 @@ export class GameController {
     this.rendererGen++;
     window.removeEventListener('pointerup', this.onPointerUp);
     window.removeEventListener('pointercancel', this.onPointerUp);
+    window.removeEventListener('gamepadconnected', this.onPadConnected);
+    window.removeEventListener('gamepaddisconnected', this.onPadDisconnected);
     this.renderer = null;
     this.canvas = null;
     this.canvas3d = null;
@@ -135,7 +220,7 @@ export class GameController {
   /** Build the renderer for the current engine and view setting (2D, or 3D loaded on demand). */
   private createRenderer(): void {
     const gen = ++this.rendererGen;
-    const engine = this.engine;
+    const engine = this.viewEngine;
     const use = (r: TableRenderer, view: '2d' | '3d') => {
       this.renderer?.dispose?.();
       this.renderer = r;
@@ -217,8 +302,11 @@ export class GameController {
     this.monitorFps(ts);
     const dt = this.lastTs === null ? 0 : Math.min(0.05, (ts - this.lastTs) / 1000);
     this.lastTs = ts;
+    this.pollGamepads();
     if (this.engine.demo) this.demoPlayer();
     this.engine.update(dt);
+    this.spectator?.tick(dt);
+    this.sendTurnFrame(ts);
     this.updateMusic();
     try {
       this.renderer?.draw();
@@ -291,7 +379,7 @@ export class GameController {
 
   /** Music plays during a game, pauses with the game and gets more intense in multiball. */
   private updateMusic(): void {
-    const e = this.engine;
+    const e = this.viewEngine;
     const want = (e.phase === 'playing' || e.phase === 'bonus') && !e.paused && !e.demo;
     if (want !== this.musicOn) {
       this.musicOn = want;
@@ -310,7 +398,7 @@ export class GameController {
   getHud = () => this.hud;
 
   private publish(): void {
-    const s = this.engine.snapshot();
+    const s = this.viewEngine.snapshot();
     const h = this.hud;
     let changed = false;
     for (const k of Object.keys(s) as (keyof HudSnapshot)[]) {
@@ -326,11 +414,22 @@ export class GameController {
 
   // ------------------------------------------------------------- commands
   /** Start a game; `players` overrides the setting (online matches are always single-player locally). */
-  startGame(players?: number): void {
+  startGame(players?: number, opts: StartOptions = {}): void {
     this.sound.unlock();
     this.held.clear();
+    this.stopSpectating();
+    this.stopTurnFrames();
+    const overrides = opts.overrides ?? null;
+    if (overrides || this.overrides) {
+      // a challenge game (or the first normal game after one) needs a freshly built table
+      this.overrides = overrides;
+      this.resetTable(false);
+    }
+    this.engine.turnBased = false;
     this.engine.startGame(players);
-    this.sessionId = startSession(this.settings.tableId, this.settings.difficulty, this.engine.playerCount);
+    const s = this.engine.settings;
+    // custom tables only exist in this browser, so they get no server high scores
+    this.sessionId = getTable(s.tableId).tier === 'custom' ? Promise.resolve(null) : startSession(opts.scoreTable ?? s.tableId, s.difficulty, this.engine.playerCount);
     this.sound.playMusic(true);
     this.musicOn = true;
     this.lastTs = null;
@@ -377,6 +476,7 @@ export class GameController {
   /** Apply new settings. Table or difficulty changes rebuild the table (and end any game). */
   applySettings(next: Settings): void {
     const rebuild = next.tableId !== this.settings.tableId || next.difficulty !== this.settings.difficulty;
+    if (rebuild) this.overrides = null;
     const newView = next.view !== this.settings.view || next.style3d !== this.settings.style3d || next.quality3d !== this.settings.quality3d;
     if (next.quality3d !== this.settings.quality3d) this.suggest2D = false;
     this.settings = next;
@@ -387,14 +487,15 @@ export class GameController {
       this.resetTable();
     } else {
       // rules are read live from the settings object
-      Object.assign(this.engine.settings, next);
+      Object.assign(this.engine.settings, next, this.overrides ?? {});
       if (newView) this.createRenderer();
     }
     this.publish();
   }
 
   /** Throw away the current game and build a fresh table (attract mode). */
-  resetTable(): void {
+  resetTable(clearOverrides = true): void {
+    if (clearOverrides) this.overrides = null;
     this.held.clear();
     this.engine = this.createEngine();
     if (this.canvas) this.createRenderer();
@@ -412,6 +513,8 @@ export class GameController {
 
   private press(action: Action, down: boolean): void {
     const e = this.engine;
+    // watching someone else's turn: only sound / view keys do anything
+    if (this.spectator && down && action !== 'mute' && action !== 'music' && action !== 'view') return;
     if (e.demo) {
       // the demo plays itself: start begins a real game, anything else brings back the menu
       if (down && action === 'start') {
@@ -547,6 +650,95 @@ export class GameController {
     this.pointerActions.delete(ev.pointerId);
     if (![...this.pointerActions.values()].includes(a)) this.press(a, false);
   };
+
+  // ------------------------------------------------------------- online turns
+  /** The engine on screen: the spectator puppet while watching, else our own. */
+  get viewEngine(): PinballEngine {
+    return this.spectator?.engine ?? this.engine;
+  }
+
+  /** Watching another player's table (see spectate()). */
+  get spectating(): boolean {
+    return this.spectator !== null;
+  }
+
+  /**
+   * Start a turn-based online game (one local player). With myTurn false the
+   * table waits (phase 'waiting') until resumeTurn(); call spectate() to watch.
+   */
+  startTurnGame(myTurn: boolean): void {
+    this.startGame(1);
+    const e = this.engine;
+    e.turnBased = true;
+    e.onTurnEnd = (t) => {
+      // the last frame shows the table at the end of the turn
+      if (this.recorder) this.onTurnFrame?.(this.recorder.capture());
+      this.stopTurnFrames();
+      this.onTurnEnd?.(t);
+    };
+    if (myTurn) this.startTurnFrames();
+    else {
+      e.waitForTurn();
+      this.publish();
+    }
+  }
+
+  /** It is our turn (again): stop watching and serve our next ball. */
+  resumeTurn(): void {
+    this.stopSpectating();
+    if (this.engine.phase !== 'waiting') return;
+    this.held.clear();
+    this.engine.resumeTurn();
+    this.startTurnFrames();
+    this.lastTs = null;
+    this.publish();
+  }
+
+  /**
+   * Show another player's table: frames from `source` drive a puppet engine
+   * that is drawn instead of ours. `source` subscribes a callback and returns an
+   * unsubscribe function (e.g. `(cb) => online.onFrame((m) => cb(m.frame))`).
+   */
+  spectate(source: (cb: (f: Frame) => void) => () => void): void {
+    this.stopSpectating();
+    const sp = new Spectator(this.settings, (n, v) => this.sound.play(n, v));
+    sp.onEngineChanged = () => {
+      if (this.spectator === sp && this.canvas) this.createRenderer();
+    };
+    this.spectator = sp;
+    this.unsubFrames = source((f) => sp.push(f));
+    this.held.clear();
+    if (this.canvas) this.createRenderer();
+    this.publish();
+  }
+
+  /** Stop watching and show our own table again. */
+  stopSpectating(): void {
+    if (!this.spectator) return;
+    this.unsubFrames?.();
+    this.unsubFrames = null;
+    this.spectator = null;
+    if (this.canvas) this.createRenderer();
+    this.publish();
+  }
+
+  private startTurnFrames(): void {
+    this.stopTurnFrames();
+    this.recorder = new FrameRecorder(this.engine);
+  }
+
+  private stopTurnFrames(): void {
+    this.recorder?.dispose();
+    this.recorder = null;
+  }
+
+  private sendTurnFrame(ts: number): void {
+    const r = this.recorder;
+    if (!r || !this.onTurnFrame) return;
+    if (r.engine !== this.engine) return this.stopTurnFrames();
+    const f = r.poll(ts);
+    if (f) this.onTurnFrame(f);
+  }
 
   /** Used by on-screen buttons. */
   virtualPress(action: Action, down: boolean): void {

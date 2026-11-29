@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useEffect, useRef } from 'react';
 
 export function Modal({ title, onClose, children, wide }: { title: string; onClose?: () => void; children: React.ReactNode; wide?: boolean }) {
@@ -46,7 +47,7 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
         <header className="modal-head">
           <h2>{title}</h2>
           {onClose && (
-            <button className="icon-btn" aria-label="Close" onClick={onClose}>
+            <button className="icon-btn" aria-label={t('common.close')} onClick={onClose}>
               ✕
             </button>
           )}

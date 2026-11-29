@@ -1,0 +1,16 @@
+{
+  "name": "Wizard Pinball",
+  "short_name": "Pinball",
+  "description": "A browser pinball game with ten tables, missions, a daily challenge and online play.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "any",
+  "background_color": "#07041a",
+  "theme_color": "#07041a",
+  "icons": [
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }
+  ]
+}

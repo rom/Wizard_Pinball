@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react';
 import { savedName, saveName } from '../game/highscores';
 import { OnlineSession, normalizeCode } from '../game/online';
-import type { OnlineRoom } from '../game/online';
-import { DIFFICULTY_PRESETS } from '../game/settings';
+import type { OnlineMode, OnlinePlayer, OnlineRoom } from '../game/online';
 import { getTable } from '../game/tables';
-import type { Settings } from '../game/types';
+import type { Difficulty, Settings } from '../game/types';
+import { fmt, t } from '../i18n';
+import type { TKey } from '../i18n';
 import { Modal } from './Modal';
+
+const diffLabel = (d: Difficulty) => t(`difficulty.${d}` as TKey);
 
 /** Keep a React copy of the room state in sync with the session. */
 export function useOnlineRoom(session: OnlineSession | null): OnlineRoom | null {
@@ -16,6 +19,18 @@ export function useOnlineRoom(session: OnlineSession | null): OnlineRoom | null 
     return session.subscribe((r) => setRoom(r ? { ...r } : null));
   }, [session]);
   return room;
+}
+
+/** Turns mode: the player after the current one (in turn order) who still has balls to play. */
+export function nextTurnPlayer(room: OnlineRoom): OnlinePlayer | undefined {
+  const ps = room.players;
+  const i = ps.findIndex((p) => p.id === room.currentId);
+  if (i < 0) return undefined;
+  for (let k = 1; k <= ps.length; k++) {
+    const p = ps[(i + k) % ps.length];
+    if (!p.done && !p.left && p.ballsPlayed < room.balls) return p;
+  }
+  return undefined;
 }
 
 /** Create or join a room, then wait in the lobby until the host starts. */
@@ -35,6 +50,7 @@ export function OnlineDialog({
   const room = useOnlineRoom(session);
   const [name, setName] = useState(savedName());
   const [code, setCode] = useState(initialCode ?? '');
+  const [mode, setMode] = useState<OnlineMode>('simultaneous');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -55,7 +71,7 @@ export function OnlineDialog({
   const create = () =>
     run(async () => {
       saveName(name.trim());
-      onSession(await OnlineSession.create(name, settings.tableId, settings.difficulty, settings.ballsPerGame));
+      onSession(await OnlineSession.create(name, settings.tableId, settings.difficulty, settings.ballsPerGame, mode));
     });
   const join = () =>
     run(async () => {
@@ -77,27 +93,28 @@ export function OnlineDialog({
   if (session && room) {
     const host = session.isHost;
     const active = room.players.filter((p) => !p.left);
+    const turns = room.mode === 'turns';
     return (
-      <Modal title="Online match" onClose={onClose} wide>
+      <Modal title={t('on.title')} onClose={onClose} wide>
         <div className="lobby">
           <div className="room-code">
-            <span>Room code</span>
-            <strong aria-label={`Room code ${room.code.split('').join(' ')}`}>{room.code}</strong>
+            <span>{t('on.code')}</span>
+            <strong aria-label={`${t('on.code')} ${room.code.split('').join(' ')}`}>{room.code}</strong>
             <button className="btn ghost" onClick={copy}>
-              {copied ? 'Link copied!' : 'Copy invite link'}
+              {copied ? t('on.copied') : t('on.copy')}
             </button>
           </div>
           <p className="hint">
-            {table.name} · {DIFFICULTY_PRESETS[room.difficulty].label} · {room.balls} balls. Everyone plays the same table at the same time on their own device; the
-            highest score wins. Up to 4 players.
+            {t('on.info', { table: table.name, difficulty: diffLabel(room.difficulty), balls: room.balls })} {t('on.mode')}:{' '}
+            {turns ? t('on.modeTurns') : t('on.modeSim')}. {turns ? t('on.infoTurns') : t('on.infoSim')}
           </p>
           <ol className="lobby-players">
             {active.map((p) => (
               <li key={p.id}>
                 <span className={`dot ${p.connected ? 'on' : ''}`} aria-hidden="true" />
                 <span className="name">{p.name}</span>
-                {p.id === room.hostId && <span className="tag">host</span>}
-                {p.id === session.playerId && <span className="tag you">you</span>}
+                {p.id === room.hostId && <span className="tag">{t('on.host')}</span>}
+                {p.id === session.playerId && <span className="tag you">{t('on.you')}</span>}
               </li>
             ))}
           </ol>
@@ -110,14 +127,14 @@ export function OnlineDialog({
                 onSession(null);
               }}
             >
-              Leave room
+              {t('on.leave')}
             </button>
             {host ? (
               <button className="btn primary" disabled={busy || active.length < 2 || room.status !== 'lobby'} onClick={() => run(() => session.start())}>
-                {active.length < 2 ? 'Waiting for players…' : 'Start match'}
+                {active.length < 2 ? t('on.waitingPlayers') : t('on.start')}
               </button>
             ) : (
-              <span className="hint">Waiting for the host to start…</span>
+              <span className="hint">{t('on.waitingHost')}</span>
             )}
           </div>
         </div>
@@ -126,36 +143,45 @@ export function OnlineDialog({
   }
 
   return (
-    <Modal title="Online match" onClose={onClose} wide>
+    <Modal title={t('on.title')} onClose={onClose} wide>
       <div className="online-start">
         <label className="field-stack">
-          Your name
+          {t('on.name')}
           <input value={name} maxLength={12} onChange={(e) => setName(e.target.value)} placeholder="WIZARD" autoComplete="nickname" />
         </label>
         <div className="online-cols">
           <section>
-            <h3>Create a room</h3>
+            <h3>{t('on.create')}</h3>
             <p className="hint">
-              Uses your current table and settings: {getTable(settings.tableId).name}, {DIFFICULTY_PRESETS[settings.difficulty].label}, {settings.ballsPerGame} balls.
+              {t('on.createInfo', { table: getTable(settings.tableId).name, difficulty: diffLabel(settings.difficulty), balls: settings.ballsPerGame })}
             </p>
-            <button className="btn primary" disabled={busy} onClick={create}>
-              Create room
+            <div className="seg small" role="radiogroup" aria-label={t('on.mode')}>
+              {(['simultaneous', 'turns'] as const).map((m) => (
+                <button key={m} role="radio" aria-checked={mode === m} className={mode === m ? 'active' : ''} onClick={() => setMode(m)}>
+                  {m === 'turns' ? t('on.modeTurns') : t('on.modeSim')}
+                </button>
+              ))}
+            </div>
+            <p className="hint">{mode === 'turns' ? t('on.infoTurns') : t('on.infoSim')}</p>
+            {getTable(settings.tableId).tier === 'custom' && <p className="note">{t('on.noCustom')}</p>}
+            <button className="btn primary" disabled={busy || getTable(settings.tableId).tier === 'custom'} onClick={create}>
+              {t('on.createBtn')}
             </button>
           </section>
           <section>
-            <h3>Join a room</h3>
+            <h3>{t('on.join')}</h3>
             <input
               className="code-input"
               value={code}
               onChange={(e) => setCode(normalizeCode(e.target.value))}
               placeholder="ABCDE"
-              aria-label="Room code"
+              aria-label={t('on.roomCode')}
               autoCapitalize="characters"
               autoComplete="off"
               spellCheck={false}
             />
             <button className="btn" disabled={busy || code.length !== 5} onClick={join}>
-              Join
+              {t('on.joinBtn')}
             </button>
           </section>
         </div>
@@ -165,26 +191,44 @@ export function OnlineDialog({
   );
 }
 
-/** Live standings of an online match. */
+/** Live standings of an online match (turns mode: whose turn it is, in turn order). */
 export function OnlineScoreboard({ room, me, final }: { room: OnlineRoom; me: string; final?: boolean }) {
-  const players = [...room.players].sort((a, b) => b.score - a.score);
-  const top = players[0]?.score ?? 0;
+  const turns = room.mode === 'turns';
+  const finished = room.status === 'finished';
+  // turns mode keeps the turn order while playing
+  const players = turns && !finished ? [...room.players] : [...room.players].sort((a, b) => b.score - a.score);
+  const top = Math.max(0, ...room.players.map((p) => p.score));
   const waiting = room.players.filter((p) => !p.done).length;
+  const current = turns && room.status === 'playing' ? room.players.find((p) => p.id === room.currentId) : undefined;
+  let turnLine = '';
+  if (current) {
+    if (current.id === me) turnLine = t('on.yourTurn');
+    else if (nextTurnPlayer(room)?.id === me) turnLine = t('on.watching', { name: current.name });
+    else turnLine = t('bb.watching', { name: current.name });
+  }
+  const ballOf = (p: OnlinePlayer) => (turns ? Math.min(room.balls, p.ballsPlayed + 1) : p.ball);
   return (
-    <div className="online-board" aria-label="Online match standings">
+    <div className="online-board" aria-label={t('on.standings')}>
       <div className="online-head">
         <span>ONLINE · {room.code}</span>
-        <span>{room.status === 'finished' ? 'FINAL' : final && waiting ? `waiting for ${waiting}` : 'LIVE'}</span>
+        <span>{finished ? t('on.final') : final && waiting && !turns ? t('on.waitingN', { n: waiting }) : t('on.live')}</span>
       </div>
+      {turnLine && (
+        <div className="online-head" role="status" aria-live="polite">
+          <span>{turnLine}</span>
+        </div>
+      )}
       <ol>
         {players.map((p) => (
-          <li key={p.id} className={`${p.id === me ? 'me' : ''} ${room.status === 'finished' && p.score === top ? 'win' : ''}`}>
+          <li key={p.id} className={`${p.id === me ? 'me' : ''} ${finished && p.score === top ? 'win' : ''}`}>
             <span className="name">
-              {room.status === 'finished' && p.score === top ? '★ ' : ''}
+              {finished && p.score === top ? '★ ' : ''}
               {p.name}
             </span>
-            <span className="state">{p.left ? 'left' : p.done ? 'done' : `ball ${p.ball}`}</span>
-            <b>{p.score.toLocaleString('en-US')}</b>
+            <span className="state">
+              {p.left ? t('on.left') : p.done ? t('on.done') : current?.id === p.id ? `${t('on.up')} · ${t('on.ballN', { n: ballOf(p) })}` : t('on.ballN', { n: ballOf(p) })}
+            </span>
+            <b>{fmt(p.score)}</b>
           </li>
         ))}
       </ol>

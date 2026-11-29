@@ -4,6 +4,7 @@ package ratelimit
 import (
 	"net"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 )
@@ -61,11 +62,50 @@ func (l *Limiter) gcLocked(now time.Time) {
 	}
 }
 
-// ClientKey identifies the caller by IP address (the TCP peer; proxies are not trusted).
+// TrustProxy makes ClientKey use the client address reported by a reverse
+// proxy (X-Forwarded-For / X-Real-IP) instead of the TCP peer address. Enable
+// it only when the server is reachable exclusively through a proxy that sets
+// these headers; otherwise clients could choose their own rate-limit key.
+// Set it once at startup, before serving requests.
+var TrustProxy bool
+
+// ClientKey identifies the caller by IP address: the TCP peer, or, with
+// TrustProxy, the address the reverse proxy saw.
 func ClientKey(r *http.Request) string {
+	if TrustProxy {
+		if ip := forwardedIP(r); ip != "" {
+			return ip
+		}
+	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		return r.RemoteAddr
 	}
 	return host
+}
+
+// forwardedIP returns the client IP reported by the proxy. For
+// X-Forwarded-For it takes the rightmost entry: that is the one appended by
+// the proxy in front of us, while entries further left are client-supplied.
+func forwardedIP(r *http.Request) string {
+	if xff := r.Header.Values("X-Forwarded-For"); len(xff) > 0 {
+		parts := strings.Split(xff[len(xff)-1], ",")
+		if ip := parseIP(parts[len(parts)-1]); ip != "" {
+			return ip
+		}
+	}
+	return parseIP(r.Header.Get("X-Real-IP"))
+}
+
+// parseIP validates and normalises an address, tolerating an optional port.
+func parseIP(s string) string {
+	s = strings.TrimSpace(s)
+	if host, _, err := net.SplitHostPort(s); err == nil {
+		s = host
+	}
+	ip := net.ParseIP(strings.Trim(s, "[]"))
+	if ip == nil {
+		return ""
+	}
+	return ip.String()
 }

@@ -657,3 +657,31 @@ describe('attract mode demo', () => {
     expect(e.ballsDrained).toBe(0);
   });
 });
+
+describe('missions and Wizard Mode', () => {
+  it('builds a mission ladder for every table that ends with a multiball', async () => {
+    const { buildMissions } = await import('../engine');
+    for (const t of TABLES) {
+      const m = buildMissions(t, true);
+      expect(m.length, t.id).toBeGreaterThanOrEqual(4);
+      expect(m[0].kind).toBe('bumpers');
+      expect(m[m.length - 1].kind).toBe('multiball');
+    }
+  });
+
+  it('completing every mission starts Wizard Mode with triple scoring', () => {
+    const { e, sounds } = makeEngine();
+    e.startGame();
+    steps(e, 0.5);
+    const eng = e as unknown as { missions: { kind: string; target: number }[]; missionEvent(k: string, n?: number): void; wizardActive: boolean };
+    const before = e.score;
+    for (const m of [...eng.missions]) eng.missionEvent(m.kind, m.target);
+    expect(e.score).toBeGreaterThan(before);
+    expect(eng.wizardActive).toBe(true);
+    expect(sounds).toContain('wizard');
+    const snap = e.snapshot();
+    expect(snap.wizard).toBe(true);
+    expect(e.gameStats.missions).toBe(eng.missions.length);
+    expect(e.gameStats.wizardModes).toBe(1);
+  });
+});

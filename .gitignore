@@ -13,3 +13,6 @@
 .idea/
 .vscode/
 *.log
+
+# agent worktrees
+/.claude/worktrees/

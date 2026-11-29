@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import type { Difficulty } from './types';
 
 export interface ScoreEntry {
@@ -124,7 +125,7 @@ export async function startSession(table: string, difficulty: Difficulty, player
 export type SubmitResult = { ok: true; rank: number; entries: ScoreEntry[] } | { ok: false; reason: string };
 
 export async function submitGlobal(entry: ScoreEntry, session: string | null, player: number): Promise<SubmitResult> {
-  if (!session) return { ok: false, reason: 'No game session from the server (offline?) – saved on this device only.' };
+  if (!session) return { ok: false, reason: t('go.noSession') };
   try {
     const r = await fetch('/api/highscores', {
       method: 'POST',
@@ -133,11 +134,11 @@ export async function submitGlobal(entry: ScoreEntry, session: string | null, pl
     });
     if (!r.ok) {
       const err = (await r.json().catch(() => ({}))) as { error?: string };
-      return { ok: false, reason: err.error ?? `Server refused the score (${r.status}).` };
+      return { ok: false, reason: err.error ?? t('go.refused', { status: r.status }) };
     }
     const data = (await r.json()) as { rank: number; entries: ScoreEntry[] };
     return { ok: true, rank: data.rank, entries: data.entries };
   } catch {
-    return { ok: false, reason: 'Server unavailable – saved on this device only.' };
+    return { ok: false, reason: t('go.serverDown') };
   }
 }

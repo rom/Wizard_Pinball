@@ -1,6 +1,7 @@
 package rooms
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -29,6 +30,8 @@ func (a *API) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/rooms/{code}/start", a.start)
 	mux.HandleFunc("POST /api/rooms/{code}/progress", a.progress)
 	mux.HandleFunc("POST /api/rooms/{code}/leave", a.leave)
+	mux.HandleFunc("POST /api/rooms/{code}/turn", a.turn)
+	mux.HandleFunc("POST /api/rooms/{code}/frame", a.frame)
 	mux.HandleFunc("GET /api/rooms/{code}", a.get)
 	mux.HandleFunc("GET /api/rooms/{code}/events", a.events)
 }
@@ -68,8 +71,10 @@ func writeRoomErr(w http.ResponseWriter, err error) {
 		scores.WriteErr(w, http.StatusConflict, err.Error())
 	case errors.Is(err, ErrStarted):
 		scores.WriteErr(w, http.StatusConflict, "that match has already started")
-	case errors.Is(err, ErrForbidden):
+	case errors.Is(err, ErrForbidden), errors.Is(err, ErrNotTurn):
 		scores.WriteErr(w, http.StatusForbidden, err.Error())
+	case errors.Is(err, ErrRate):
+		scores.WriteErr(w, http.StatusTooManyRequests, err.Error())
 	default:
 		scores.WriteErr(w, http.StatusBadRequest, err.Error())
 	}
@@ -98,11 +103,12 @@ func (a *API) create(w http.ResponseWriter, r *http.Request) {
 		Table      string `json:"table"`
 		Difficulty string `json:"difficulty"`
 		Balls      int    `json:"balls"`
+		Mode       string `json:"mode"`
 	}
 	if !scores.DecodeJSON(w, r, &req) {
 		return
 	}
-	room, p, err := a.Hub.Create(req.Name, req.Table, req.Difficulty, req.Balls)
+	room, p, err := a.Hub.CreateMode(req.Name, req.Table, req.Difficulty, req.Balls, req.Mode)
 	if err != nil {
 		writeRoomErr(w, err)
 		return
@@ -162,6 +168,44 @@ func (a *API) progress(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// turn ends the current player's turn (turns mode).
+func (a *API) turn(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Token       string `json:"token"`
+		Score       int64  `json:"score"`
+		BallsPlayed int    `json:"ballsPlayed"`
+		Done        bool   `json:"done"`
+	}
+	if !scores.DecodeJSON(w, r, &req) {
+		return
+	}
+	if _, err := a.Hub.EndTurn(r.PathValue("code"), req.Token, req.Score, req.BallsPlayed, req.Done); err != nil {
+		writeRoomErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// frame relays a spectator frame from the current player (turns mode).
+func (a *API) frame(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, MaxFrameBytes+1024)
+	var req struct {
+		Token string          `json:"token"`
+		Frame json.RawMessage `json:"frame"`
+	}
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil || len(req.Frame) == 0 {
+		scores.WriteErr(w, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
+	if err := a.Hub.Frame(r.PathValue("code"), req.Token, req.Frame); err != nil {
+		writeRoomErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (a *API) leave(w http.ResponseWriter, r *http.Request) {
 	var req tokenReq
 	if !scores.DecodeJSON(w, r, &req) {
@@ -185,9 +229,10 @@ func (a *API) get(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(snap)
 }
 
-// events streams the room as server-sent events ("event: room").
+// events streams the room as server-sent events ("event: room"), plus
+// spectator frames in turns mode ("event: frame").
 func (a *API) events(w http.ResponseWriter, r *http.Request) {
-	ch, unsub, err := a.Hub.Subscribe(r.PathValue("code"), r.URL.Query().Get("token"))
+	sub, unsub, err := a.Hub.Subscribe(r.PathValue("code"), r.URL.Query().Get("token"))
 	if err != nil {
 		writeRoomErr(w, err)
 		return
@@ -209,7 +254,12 @@ func (a *API) events(w http.ResponseWriter, r *http.Request) {
 		select {
 		case <-r.Context().Done():
 			return
-		case data, ok := <-ch:
+		case data := <-sub.Frames:
+			if _, err := fmt.Fprintf(w, "event: frame\ndata: %s\n\n", data); err != nil {
+				return
+			}
+			_ = rc.Flush()
+		case data, ok := <-sub.Room:
 			if !ok {
 				_, _ = fmt.Fprint(w, "event: closed\ndata: {}\n\n")
 				_ = rc.Flush()

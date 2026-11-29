@@ -77,7 +77,15 @@ All ten tables, each shown in the 2D top-down view and in 3D. The 3D column alte
   - Ramps rise above the playfield, drop targets sink, bumper skirts snap, spinners turn and the dragon patrols.
   - Choose **3D or 2D** (and the 3D style) right on the main menu, or press **V** (or the 2D/3D button) to switch at any time; the game carries on unaffected.
   - **3D quality:** Low, Medium, High or **Auto**. Auto starts high and steps down if the frame rate stays under 45 FPS during play. If even Low is too slow, it offers to switch to 2D. An optional FPS counter shows how it is doing.
-- **Online multiplayer:** create a room and share its 5-letter code or invite link. Up to 4 players on their own devices play the same table at the same time, with a live scoreboard; the highest score wins.
+- **Online multiplayer:** create a room and share its 5-letter code or invite link. Up to 4 players on their own devices either play the same table **at the same time** with a live scoreboard, or **take turns** (one ball each) while everybody else **watches the active player's table live**; the highest score wins.
+- **Missions and Wizard Mode:** every table has a ladder of six missions (bumper storm, lane sweep, target practice, ramp runner, slay the dragon…) shown in the backbox. Finish them all to start **Wizard Mode**: a 45-second, 3-ball multiball where everything scores ×3.
+- **Daily challenge:** one table, difficulty and twist per day (no ball save, instant multiball, two balls only, marathon…), the same for everyone, with its own leaderboard.
+- **Stats and achievements:** lifetime stats (games, play time, bumpers, ramps, jackpots, missions…) and 22 achievements, saved on the device; unlocks pop up as you play and on the game-over screen.
+- **Table editor:** start from any table or a blank one, drag bumpers, posts, saucers, spinners, stand-ups, toys and upper flippers around, toggle ramps, pick a theme, check the layout with a bot test, then save, play and share it as a code.
+- **How-to-play tutorial:** a short seven-step walkthrough on the first visit, available again from Help and Settings.
+- **Languages:** English and **Swedish (Svenska)**; picked from the browser language and switchable on the main menu or in Settings.
+- **Gamepad and vibration:** play with any standard controller; bumpers, drains, tilts and jackpots rumble the gamepad or vibrate the phone.
+- **Phones and tablets:** portrait layout with a big touch bar, a landscape layout with flipper buttons beside the table, full-screen mode, full-screen dialogs, and an installable web-app manifest.
 - **Attract mode:** like an arcade machine, the table plays a silent demo game behind the menu. After 20 seconds without input it goes full screen with "Press Start".
 - **Accessibility:** reduce motion (no shake, strobes or particle bursts; follows the system setting), high contrast (a yellow ring around the ball, stronger outlines), larger text, screen-reader announcements, full keyboard use with focus kept inside dialogs, and remappable keys.
 - **Physics:** gravity (table slope), momentum, bouncing, friction and rolling resistance.
@@ -137,9 +145,21 @@ Or run the binary directly:
 | `-port`   | `PINBALL_PORT`       | `8080`                 | TCP port (`0` picks a free port)                           |
 | `-data`   | `PINBALL_DATA`       | `data/highscores.json` | Server high-score file; empty keeps scores in memory only   |
 | `-static` | –                    | *(embedded build)*     | Serve the front end from a directory instead               |
+| `-trust-proxy` | `PINBALL_TRUST_PROXY` | off           | Rate-limit by `X-Forwarded-For` / `X-Real-IP` (behind a reverse proxy) |
 
 Command-line flags override environment variables. `./bin/wizard_pinball -h` prints the help.
 The binary is self-contained, so you can copy it to another machine and run it there.
+
+### Deployment
+
+To host the game publicly, including online matches, run it with Docker:
+
+```bash
+docker build -t wizard-pinball .
+docker run -d -p 8080:8080 -v pinball-data:/data wizard-pinball
+```
+
+[docs/DEPLOY.md](docs/DEPLOY.md) covers Docker Compose, systemd, TLS reverse proxies (Caddy, nginx with Server-Sent Events), backups and upgrades.
 
 ## How to play
 
@@ -162,6 +182,8 @@ The binary is self-contained, so you can copy it to another machine and run it t
 | Mute all sound  | M                        | Speaker button in the top bar                         |
 | Music on / off  | N                        | Music-note button in the top bar                      |
 | 2D / 3D view    | V                        | 2D/3D button in the top bar                           |
+
+**Gamepad** (standard mapping, e.g. Xbox / PlayStation controllers): **LB / LT** left flipper, **RB / RT** right flipper, **A** or **D-pad down** plunger, **D-pad left / right** (or the left stick) nudge, **Y** nudge up, **Start** start / pause, **Back / View** 2D/3D. A message appears when a controller connects, and **Settings → Controls** shows the connected controllers and the vibration switch.
 
 Every action can have two keys, and you can change them in **Settings → Controls**: click a slot, then press the new key.
 On touch devices, a **◀ FLIP / LAUNCH / FLIP ▶** bar appears under the table.
@@ -195,6 +217,7 @@ The game pauses automatically when the window loses focus.
 - **Tilt:** nudging moves the ball, but too much nudging gives two warnings, then TILT. On tilt the flippers go dead and the bonus is lost. Depending on the settings, the tilt either costs the ball or ends the game.
 - **Extra ball:** optional, awarded at a score threshold you choose.
 - Each drained ball is counted exactly once. The game ends after the last ball (3 by default) drains.
+- **Missions:** the current mission and its progress bar are shown in the backbox. Missions are built from the table's features: bumpers, lanes, target banks, then two of ramps / toy / captive ball / spinners / stand-ups / saucers, and finally a multiball. Mission *n* pays 25,000 × *n*. After the last one, **Wizard Mode** starts: two extra balls, a 10-second ball save and ×3 scoring for 45 seconds; then the ladder starts over. In multi-player games each player has their own mission progress.
 - **Multi-player:** players take turns, one ball each: P1 ball 1, P2 ball 1, P1 ball 2, and so on. An extra ball is played straight away by the same player. A tilt with the "end game" penalty only ends that player's game. Each player's table progress (lit lanes, dropped targets, stand-ups, locks, toy damage) is saved at the end of their turn and restored at the start of their next one.
 
 ### Difficulty levels
@@ -245,14 +268,49 @@ Settings, local high scores and your player name are stored in the browser (loca
 1. Click **Play online** on the main menu and enter your name.
 2. **Create a room.** It uses your current table, difficulty and balls-per-game. Share the 5-letter **room code** or click **Copy invite link**. Opening the link (`…/?room=ABCDE`) fills in the code.
 3. Friends choose **Join a room** and enter the code. The lobby shows who is in and connected. Up to 4 players can join.
-4. The host clicks **Start match**. After a 3-second countdown everybody plays the same table at the same time on their own device.
+4. The host picks a **mode** when creating the room and clicks **Start match**. After a 3-second countdown:
+   - **Head-to-head (all at once):** everybody plays the same table at the same time on their own device.
+   - **Take turns (watch each other):** players take turns in join order, one ball each, like a local multi-player game. Whoever is not playing **watches the active player's table live**: the ball, flippers, lamps, score and sounds are streamed about 15 times a second through the server and shown in 2D or 3D. The scoreboard says whose turn it is and who is next; the game-over screen appears when everyone has finished.
 5. The backbox shows a **live scoreboard** with everybody's score and ball. When everyone has finished, the game-over screen shows the final standings with the winner starred. A player who leaves keeps the score they had.
 
 Rooms live in the server's memory and disappear after 30 minutes without activity. All players need to reach the same server, so start it with `-addr 0.0.0.0` (or host it publicly) to play across devices.
 
+### Daily challenge
+
+**Daily challenge** on the main menu shows today's table, difficulty and **twist**, your best score today and the day's leaderboard. The challenge is derived from the UTC date, so every player (and the server) gets the same one without any coordination. Twists: *Classic rules*, *No safety net* (no ball save), *Instant mayhem* (one shot starts a 4-ball multiball), *Two balls only* (extra ball at 300,000), *Marathon* (5 balls) and *Bonus bonanza* (100,000 target banks, ×10 bonus multiplier). Challenge games are always single-player, ignore your own rule settings, and submit to the list `daily-YYYY-MM-DD`; the server only accepts sessions for a daily challenge within a day of its date.
+
+### Stats and achievements
+
+**Stats** on the main menu (medal icon in the top bar) shows lifetime totals – games, play time, best and total score, bumper hits, ramps, spins, multiballs, jackpots, missions, Wizard Modes, tilts, daily challenges, online wins and your favourite table – and the 22 achievements, from *First Flight* to *Wizard of Points* (5,000,000 in one game), *Globetrotter* (play every table) and *Archmage* (reach Wizard Mode). Everything is stored in the browser and can be reset.
+
+### Languages
+
+The interface, game messages, missions and achievements are available in **English** and **Swedish**. The language follows the browser on the first visit and can be switched on the main menu (top right) or in **Settings → Gameplay**. Numbers are formatted for the language (1,234,567 / 1 234 567). Translations live in `web/src/i18n/` as flat key → text dictionaries; to add a language, copy `sv.ts`, translate it and register it in `i18n/index.ts` (a test checks that every key and `{placeholder}` is present).
+
+### Table editor
+
+**Table editor** on the main menu opens the current table (a built-in table opens as a copy; custom tables are edited in place).
+
+- **Add** pop bumpers, posts, saucers, spinners, stand-up target groups, a vortex, moving toys and upper flippers; choose 3–5 drop targets and 2–5 top lanes, and switch the left, centre and right ramps on or off.
+- **Move** parts by dragging them (mouse or touch) or with the arrow keys (Shift for bigger steps); edit exact values in the **Selected** panel. **Undo / Redo** with Ctrl+Z / Ctrl+Y.
+- **Theme:** name, colours, playfield pattern and ramp signs.
+- **Checks:** the editor flags parts outside the table, in the shooter lane or flipper area, overlapping parts, trap-sized gaps and blocked ramps. **Test layout** lets a bot play the table for a couple of minutes at high speed and marks any spot where a ball got stuck or escaped; errors must be fixed before saving.
+- **Save / Play:** custom tables are stored in this browser, appear on the main menu with a *Custom* badge and keep their own device high scores (they cannot be played online or on the server list, which only knows the built-in tables).
+- **Export / Import:** share a table as a short `WPT1.` code (copied to the clipboard) or as a `.json` file; imports are validated and cleaned.
+
+### Phones and tablets
+
+The game works on touch screens in both orientations:
+
+- **Portrait:** a compact backbox above the table and a **◀ FLIP / LAUNCH / FLIP ▶** bar below it; tapping the left or right half of the table also flips.
+- **Landscape (phones):** a slim backbox on the left and large flipper / launch buttons on both sides of the table.
+- The **full-screen** button hides the browser bars; added to the home screen, the game starts full screen (web-app manifest).
+- Dialogs fill the screen on phones and the table list scrolls sideways. 3D quality starts at Medium on touch devices and adapts to the frame rate.
+
 ### High scores
 
 - **This device:** the top 10 per table and difficulty, kept in the browser between sessions.
+- **Daily challenge:** each day has its own list (`daily-YYYY-MM-DD`) on the device and on the server.
 - **Server hall of fame:** the top 10 per table and difficulty, stored by the Go server in `data/highscores.json` (configurable with `-data`).
 
 Both lists are shown on the game-over screen and in **High scores** (trophy icon).
@@ -305,7 +363,14 @@ web/src/game/music.ts      Procedural music synthesizer (scheduled notes)
 web/src/game/songs.ts      One tune per table (tempo, chords, patterns, melody)
 web/src/game/controller.ts Game loop, input, pause, FPS monitor / auto 3D quality, attract-mode auto-player
 web/src/game/online.ts     Online match client (REST + EventSource)
-web/src/ui/                React UI: backbox, menus, settings, high scores
+web/src/game/spectate.ts   Turns mode: captures table frames and replays them on a watcher's screen
+web/src/game/daily.ts      Daily challenge (derived from the UTC date)
+web/src/game/stats.ts      Lifetime stats and achievements (localStorage)
+web/src/game/gamepad.ts    Gamepad mapping and vibration / rumble
+web/src/i18n/              Translations (en.ts, sv.ts) and t() / fmt()
+web/src/editor/            Table editor (model, validation + bot test, undo, its own en/sv strings)
+web/src/game/customTables.ts Custom tables: storage, share codes, import sanitizing
+web/src/ui/                React UI: backbox, menus, settings, high scores, stats, daily challenge, tutorial
 web/src/game/__tests__/    Headless simulation tests
 ```
 
@@ -316,13 +381,15 @@ web/src/game/__tests__/    Headless simulation tests
 | `GET`  | `/api/highscores?table=wizards-tower&difficulty=normal` | – | `{ table, difficulty, entries: [{ name, score, table, difficulty, date }] }` |
 | `POST` | `/api/sessions` | `{ table, difficulty, players }` | `{ session }` – one-time game session |
 | `POST` | `/api/highscores` | `{ name, score, table, difficulty, session, player }` | `{ rank, entries }` (`rank` is -1 if the score did not make the list); `403` if the session is missing, used, expired or the score is implausible; `429` when rate-limited |
-| `POST` | `/api/rooms` | `{ name, table, difficulty, balls }` | `{ playerId, token, room }` |
+| `POST` | `/api/rooms` | `{ name, table, difficulty, balls, mode }` (`mode`: `simultaneous` or `turns`) | `{ playerId, token, room }` |
 | `POST` | `/api/rooms/{code}/join` | `{ name }` | `{ playerId, token, room }` |
 | `POST` | `/api/rooms/{code}/start` | `{ token }` | room (host only, at least 2 players) |
 | `POST` | `/api/rooms/{code}/progress` | `{ token, score, ball, done }` | `204`; scores must never decrease and must be plausible |
+| `POST` | `/api/rooms/{code}/turn` | `{ token, score, ballsPlayed, done }` | room; turns mode, current player only: ends the turn and passes it on |
+| `POST` | `/api/rooms/{code}/frame` | `{ token, frame }` | `204`; turns mode, current player only (≤ 16 KB, ~30/s): relayed to watchers as `event: frame` |
 | `POST` | `/api/rooms/{code}/leave` | `{ token }` | `204` |
 | `GET`  | `/api/rooms/{code}` | – | room: `{ code, table, difficulty, balls, status, hostId, players: [{ id, name, score, ball, done, connected, left }], startAt, serverNow }` |
-| `GET`  | `/api/rooms/{code}/events?token=…` | – | `text/event-stream`: an `event: room` with the room JSON on every change |
+| `GET`  | `/api/rooms/{code}/events?token=…` | – | `text/event-stream`: an `event: room` with the room JSON on every change, and in turns mode `event: frame` with the active player's table |
 | `GET`  | `/api/health` | – | `{ "status": "ok" }` |
 
 Names are cleaned (letters, digits, ` _.-!`, at most 12 characters). Table ids and difficulties are validated.
