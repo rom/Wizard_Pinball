@@ -309,7 +309,7 @@ export class PinballEngine {
   bonus = 0;
   bonusMultiplier = 1;
   lanes: boolean[];
-  targetsDown: boolean[] = [false, false, false];
+  targetsDown: boolean[];
   bankCompletions = 0;
   private bankResetAt = -1;
   multiballProgress = 0;
@@ -363,6 +363,7 @@ export class PinballEngine {
     this.preset = DIFFICULTY_PRESETS[settings.difficulty];
     this.lower = buildLower(layout.lower, this.preset.flipperLengthScale);
     this.lanes = layout.topLanes.xs.map(() => false);
+    this.targetsDown = layout.targetBank.targets.map(() => false);
     this.standups = layout.standups ?? [];
     this.standupLit = this.standups.map((g) => g.targets.map(() => false));
     this.standupResetAt = this.standups.map(() => -1);
@@ -1265,7 +1266,7 @@ export class PinballEngine {
           this.hooks.sound('target');
           if (this.targetsDown.every(Boolean)) {
             this.bankCompletions++;
-            const t = this.layout.targetBank.targets[1];
+            const t = this.layout.targetBank.targets[Math.floor(this.layout.targetBank.targets.length / 2)];
             this.award(this.settings.targetBankBonus * Math.min(this.bankCompletions, 4), v(t.x, t.y - 1.2), '#ffe35c', 5000);
             this.message('TARGET BANK!', `Bonus ×${Math.min(this.bankCompletions, 4)}`, 2);
             this.hooks.sound('bankComplete');

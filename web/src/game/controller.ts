@@ -85,7 +85,7 @@ export class GameController {
 
   private createEngine(): PinballEngine {
     // every table plays the soundtrack in its own key
-    const keys = [0, -2, 3, -5, 2, -3, 5];
+    const keys = [0, -2, 3, -5, 2, -3, 5, -4, 1, 4];
     const idx = Math.max(0, TABLES.findIndex((t) => t.id === this.settings.tableId));
     this.sound.setMusicKey(keys[idx % keys.length]);
     return new PinballEngine(getTable(this.settings.tableId), this.settings, {

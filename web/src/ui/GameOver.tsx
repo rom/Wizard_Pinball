@@ -41,6 +41,17 @@ export function GameOver({
   const inputRef = useRef<HTMLInputElement>(null);
   const announced = useRef(false);
 
+  // Esc leaves the game-over screen for the main menu
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== 'Escape' || e.defaultPrevented) return;
+      e.preventDefault();
+      onMenu();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onMenu]);
+
   useEffect(() => {
     let live = true;
     void fetchGlobal(tableId, difficulty).then((g) => live && setGlobal(g));
@@ -146,7 +157,7 @@ export function GameOver({
             Play again
           </button>
           <button className="btn ghost" onClick={onMenu}>
-            Main menu
+            Main menu <small>(Esc)</small>
           </button>
         </div>
       </div>
