@@ -88,6 +88,15 @@ export function SettingsPanel({
             {preset.ballSave ? `${preset.ballSave}s` : 'off'} · {preset.centerPost ? 'centre post · ' : ''}
             {preset.kickback ? 'outlane kickbacks · ' : ''}score ×{preset.scoreMultiplier}
           </p>
+          <Field label="Players">
+            <div className="seg">
+              {[1, 2, 3, 4].map((n) => (
+                <button key={n} className={settings.players === n ? 'active' : ''} onClick={() => set('players', n)}>
+                  {n}
+                </button>
+              ))}
+            </div>
+          </Field>
           <Field label={`Balls per game: ${settings.ballsPerGame}`}>
             <input type="range" min={1} max={9} value={settings.ballsPerGame} onChange={(e) => set('ballsPerGame', +e.target.value)} />
           </Field>

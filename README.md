@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo.png" alt="Wizard Pinball" width="420"></p>
+
 # Wizard Pinball
 
 A physics-based pinball machine for the browser, with an original neon arcade look.
@@ -24,7 +26,8 @@ A small **Go** server serves the game and keeps a shared high-score list.
 - **Rules:** a configurable number of balls (3 by default), end-of-ball bonus with a multiplier, a target bank bonus, multiball with jackpots, ball save, extra ball, tilt, and a game-over screen.
 - **Background music:** a synthesized soundtrack that plays in a different key on each table, pauses with the game and speeds up during multiball. It has its own on/off button and volume.
 - **Feedback:** synthesized sound effects (no audio files), flashing lamps and inserts, a dot-matrix-style score display, floating score pop-ups, particles, and bumper and slingshot animations.
-- **High scores:** saved on this device (localStorage) and on the server.
+- **1–4 players** taking alternating turns, like a real machine: each player has their own score, balls, extra balls and table progress (lit lanes, dropped targets, locks…), and the game-over screen names the winner.
+- **High scores:** saved on this device (localStorage) and on the server. Every player who makes the list enters a name.
 - **Settings:** six difficulty levels, rules and scoring, balls per game, multiball, bonuses, game-over (tilt) conditions, key remapping, and sound.
 - **Pause** freezes everything. Resuming never causes a physics jump.
 - Works with a keyboard, mouse or touch screen. Tested in Chrome; built to run in current Chrome and Safari.
@@ -73,7 +76,7 @@ The binary is self-contained, so you can copy it to another machine and run it t
 
 ## How to play
 
-1. Pick a table and a difficulty on the start screen, then press **Start** (Enter).
+1. Pick a table, the number of players and a difficulty on the start screen, then press **Start** (Enter).
 2. Hold **Space** to pull back the plunger. The meter next to the shooter lane shows the strength. Release to launch.
 3. Use the flippers to keep the ball in play and aim at the targets.
 4. When the last ball drains the game is over. Beat a high score to enter your name.
@@ -123,6 +126,7 @@ The game pauses automatically when the window loses focus.
 - **Tilt:** nudging moves the ball, but too much nudging gives two warnings, then TILT. On tilt the flippers go dead and the bonus is lost. Depending on the settings, the tilt either costs the ball or ends the game.
 - **Extra ball:** optional, awarded at a score threshold you choose.
 - Each drained ball is counted exactly once. The game ends after the last ball (3 by default) drains.
+- **Multi-player:** players take turns, one ball each: P1 ball 1, P2 ball 1, P1 ball 2, and so on. An extra ball is played straight away by the same player. A tilt with the "end game" penalty only ends that player's game. Each player's table progress (lit lanes, dropped targets, stand-ups, locks, toy damage) is saved at the end of their turn and restored at the start of their next one.
 
 ### Difficulty levels
 
@@ -153,7 +157,7 @@ A steeper slope means more gravity and faster play. Shorter flippers leave a wid
 
 Open **Settings** (gear icon) from the menu or while paused.
 
-- **Gameplay:** table, difficulty, balls per game (1–9), ball save, plunger power, touch hints.
+- **Gameplay:** table, difficulty, players (1–4), balls per game (1–9), ball save, plunger power, touch hints.
 - **Rules & scoring:** multiball on/off, number of balls (2–4), shots needed to start it, end-of-ball bonus, target bank bonus value, maximum bonus multiplier, extra-ball score, tilt penalty (off / lose ball / end game).
 - **Controls:** remap every action, two keys each.
 - **Sound:** mute, sound-effect volume, background music on/off and music volume.

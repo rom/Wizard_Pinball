@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { GameController } from '../game/controller';
+import { Logo } from './Logo';
 import { keyLabel } from '../game/settings';
 import type { BashToyDef, Settings, TableLayout } from '../game/types';
 
@@ -37,12 +38,12 @@ export function Backbox({
   return (
     <aside className={`backbox ${compact ? 'compact' : ''}`} aria-live="polite">
       <div className="bb-title">
-        <span className="bb-logo">WIZARD</span>
-        <span className="bb-logo2">PINBALL</span>
+        <Logo layout="inline" className="bb-logotype" />
         {!compact && <span className="bb-table">{tableName}</span>}
       </div>
 
       <div className={`dmd ${message ? 'has-msg' : ''}`}>
+        {hud.playerCount > 1 && playing && <div className="dmd-player">PLAYER {hud.currentPlayer + 1}</div>}
         <div className="dmd-score" data-testid="score">{fmt(hud.score)}</div>
         <div className="dmd-msg" key={message + hud.subMessage}>
           {message ? (
@@ -60,10 +61,21 @@ export function Backbox({
         </div>
       </div>
 
+      {hud.playerCount > 1 && (
+        <ol className="player-scores" aria-label="Player scores">
+          {hud.scores.split(',').map((sc, i) => (
+            <li key={i} className={i === hud.currentPlayer && hud.phase !== 'gameOver' ? 'up' : ''}>
+              <span>P{i + 1}</span>
+              <b>{fmt(Number(sc))}</b>
+            </li>
+          ))}
+        </ol>
+      )}
+
       <div className="bb-stats">
         <Stat label="Ball" value={playing ? `${hud.ball} / ${hud.ballsPerGame}` : '—'} />
         <Stat label="Bonus" value={`${fmt(hud.bonus)} ×${hud.bonusMultiplier}`} />
-        <Stat label="High score" value={fmt(Math.max(best, hud.score))} />
+        <Stat label="High score" value={fmt(Math.max(best, ...hud.scores.split(',').map(Number)))} />
         <Stat label="Extra balls" value={String(hud.extraBalls)} />
       </div>
 

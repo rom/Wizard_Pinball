@@ -7,6 +7,7 @@ import type { Action, Settings } from './game/types';
 import { Backbox, useHud } from './ui/Backbox';
 import { GameOver } from './ui/GameOver';
 import { HighScores } from './ui/HighScores';
+import { Logo, Emblem } from './ui/Logo';
 import { Modal } from './ui/Modal';
 import { SettingsPanel } from './ui/SettingsPanel';
 import { TablePreview } from './ui/TablePreview';
@@ -30,7 +31,7 @@ export default function App() {
   const hud = useHud(controller);
   const [menuOpen, setMenuOpen] = useState(true);
   const [modal, setModal] = useState<ModalKind>(null);
-  const [gameOverScore, setGameOverScore] = useState<number | null>(null);
+  const [gameOverScores, setGameOverScores] = useState<number[] | null>(null);
   const [best, setBest] = useState(() => bestLocal(settings.tableId, settings.difficulty));
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -58,13 +59,13 @@ export default function App() {
 
   const startGame = useCallback(() => {
     setMenuOpen(false);
-    setGameOverScore(null);
+    setGameOverScores(null);
     setModal(null);
     controller.startGame();
   }, [controller]);
 
   useEffect(() => {
-    controller.onGameOver = (score) => setTimeout(() => setGameOverScore(score), 900);
+    controller.onGameOver = (scores) => setTimeout(() => setGameOverScores(scores), 900);
     controller.onStartRequest = startGame;
   }, [controller, startGame]);
 
@@ -74,7 +75,7 @@ export default function App() {
 
   useEffect(() => {
     setBest(bestLocal(settings.tableId, settings.difficulty));
-  }, [settings.tableId, settings.difficulty, gameOverScore]);
+  }, [settings.tableId, settings.difficulty, gameOverScores]);
 
   // the mute / music keys change settings inside the controller
   useEffect(() => {
@@ -92,7 +93,7 @@ export default function App() {
       saveSettings(next);
       controller.applySettings(next);
       if (structural) {
-        setGameOverScore(null);
+        setGameOverScores(null);
         if (!menuOpen) setMenuOpen(true);
       }
     },
@@ -109,7 +110,7 @@ export default function App() {
 
   const quitToMenu = () => {
     controller.resetTable();
-    setGameOverScore(null);
+    setGameOverScores(null);
     setMenuOpen(true);
     setModal(null);
   };
@@ -131,7 +132,7 @@ export default function App() {
     <div className={`app theme-${table.theme.pattern}`} style={{ ['--neon' as string]: table.theme.neon, ['--accent' as string]: table.theme.accent, ['--glow' as string]: table.theme.glow }}>
       <header className="topbar">
         <button className="brand" onClick={() => (inGame ? openModal('help') : setMenuOpen(true))} aria-label="Wizard Pinball">
-          <span className="brand-orb" aria-hidden="true" />
+          <Emblem size={26} className="brand-emblem" />
           <span>Wizard Pinball</span>
         </button>
         <span className="topbar-table">
@@ -211,12 +212,11 @@ export default function App() {
         </div>
       </main>
 
-      {menuOpen && hud.phase !== 'playing' && hud.phase !== 'bonus' && gameOverScore === null && modal === null && (
+      {menuOpen && hud.phase !== 'playing' && hud.phase !== 'bonus' && gameOverScores === null && modal === null && (
         <div className="overlay menu">
           <div className="panel menu-panel">
             <h1 className="logo">
-              <span>WIZARD</span>
-              <span>PINBALL</span>
+              <Logo layout="stacked" />
             </h1>
             <p className="menu-sub">Choose your table</p>
             <div className="table-cards">
@@ -235,12 +235,21 @@ export default function App() {
                 </button>
               ))}
             </div>
+            <div className="menu-options">
+            <div className="seg players" role="group" aria-label="Number of players">
+              {[1, 2, 3, 4].map((n) => (
+                <button key={n} className={settings.players === n ? 'active' : ''} aria-pressed={settings.players === n} onClick={() => updateSettings({ ...settings, players: n })}>
+                  {n} {n === 1 ? 'Player' : 'Players'}
+                </button>
+              ))}
+            </div>
             <div className="seg diff">
               {DIFFICULTIES.map((d) => (
                 <button key={d} className={settings.difficulty === d ? 'active' : ''} onClick={() => updateSettings({ ...settings, difficulty: d })}>
                   {DIFFICULTY_PRESETS[d].label}
                 </button>
               ))}
+            </div>
             </div>
             <div className="menu-actions">
               <button className="btn primary big" onClick={startGame} autoFocus>
@@ -260,15 +269,15 @@ export default function App() {
         </div>
       )}
 
-      {gameOverScore !== null && modal === null && (
+      {gameOverScores !== null && modal === null && (
         <GameOver
-          key={gameOverScore + settings.tableId}
-          score={gameOverScore}
+          key={gameOverScores.join(',') + settings.tableId}
+          scores={gameOverScores}
           tableId={settings.tableId}
           difficulty={settings.difficulty}
           onPlayAgain={startGame}
           onMenu={() => {
-            setGameOverScore(null);
+            setGameOverScores(null);
             setMenuOpen(true);
           }}
           onNewHighScore={() => controller.sound.fanfare()}
@@ -310,6 +319,7 @@ export default function App() {
                 <li>Spinners score for every revolution, stand-up targets stay up and light, and the dragon has to be hit several times to defeat it.</li>
                 <li>A ball drained in the ball-save window is returned. Outlanes are dangerous – return lanes feed the flippers.</li>
                 <li>The game ends when your last ball drains. Beat the high score to enter your name.</li>
+                <li>Multi-player: choose 2–4 players on the menu. Players take turns, one ball each, and keep their own score, lit lanes, targets and locks between turns. Highest score wins.</li>
               </ul>
             </section>
           </div>

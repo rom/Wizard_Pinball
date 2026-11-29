@@ -63,17 +63,18 @@ export function clearLocal(): void {
   writeStore({});
 }
 
-export function savedName(): string {
+/** Last name used by player `slot` (0-based). */
+export function savedName(slot = 0): string {
   try {
-    return localStorage.getItem(NAME_KEY) ?? '';
+    return localStorage.getItem(slot === 0 ? NAME_KEY : `${NAME_KEY}.${slot + 1}`) ?? '';
   } catch {
     return '';
   }
 }
 
-export function saveName(n: string): void {
+export function saveName(n: string, slot = 0): void {
   try {
-    localStorage.setItem(NAME_KEY, n);
+    localStorage.setItem(slot === 0 ? NAME_KEY : `${NAME_KEY}.${slot + 1}`, n);
   } catch {
     /* ignore */
   }

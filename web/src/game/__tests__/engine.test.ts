@@ -9,7 +9,7 @@ import { Vec2 } from 'planck';
 
 function makeEngine(over: Partial<Settings> = {}, tableIdx = 0, seed = 1) {
   const sounds: SoundName[] = [];
-  let gameOverScore: number | null = null;
+  let gameOverScore: number[] | null = null;
   const settings: Settings = { ...structuredClone(DEFAULT_SETTINGS), ballSaveOverride: -1, ...over };
   const e = new PinballEngine(TABLES[tableIdx], settings, { sound: (n) => sounds.push(n), gameOver: (s) => (gameOverScore = s) }, seed);
   return { e, sounds, gameOver: () => gameOverScore };
@@ -128,7 +128,7 @@ describe('game flow', () => {
       expect(e.ballsDrained).toBe(n); // still counted once
     }
     expect(e.phase).toBe('gameOver');
-    expect(gameOver()).toBe(e.score);
+    expect(gameOver()).toEqual([e.score]);
     expect(e.balls).toHaveLength(0);
   });
 
@@ -533,5 +533,103 @@ describe('new playfield features', () => {
       maxOnTable = Math.max(maxOnTable, e.balls.length);
     }
     expect(maxOnTable).toBe(3);
+  });
+});
+
+describe('multi-player (alternating turns)', () => {
+  /** Drain the current player's ball and run through the bonus count. */
+  function drainTurn(e: PinballEngine) {
+    steps(e, 0.2);
+    for (const b of e.balls) place(b, 9.6, DRAIN_Y - 1, 0, 30);
+    e.ballSaveUntil = 0;
+    steps(e, 4);
+  }
+
+  it('two players alternate turns ball by ball and the game ends after both play every ball', () => {
+    const { e, gameOver } = makeEngine({ ballsPerGame: 3, players: 2 });
+    e.startGame();
+    const order: string[] = [];
+    while (e.phase !== 'gameOver' && order.length < 20) {
+      order.push(`P${e.currentPlayer + 1}B${e.ballNumber}`);
+      e.award(1000 * (e.currentPlayer + 1), null);
+      drainTurn(e);
+    }
+    expect(order).toEqual(['P1B1', 'P2B1', 'P1B2', 'P2B2', 'P1B3', 'P2B3']);
+    expect(e.ballsDrained).toBe(6);
+    const scores = gameOver()!;
+    expect(scores).toHaveLength(2);
+    // each player keeps their own score
+    expect(scores[1]).toBeGreaterThan(scores[0]);
+    expect(scores[0]).toBeGreaterThanOrEqual(3000);
+    expect(scores[1]).toBeGreaterThanOrEqual(6000);
+  });
+
+  it('each player keeps their own table progress between turns', () => {
+    const { e } = makeEngine({ players: 2 });
+    e.startGame();
+    steps(e, 0.2);
+    const t = e.layout.targetBank.targets;
+    // player 1 knocks down one drop target and lights a lane
+    place(e.balls[0], t[0].x, t[0].y + 1.4, 0, -45);
+    steps(e, 0.1);
+    expect(e.targetsDown[0]).toBe(true);
+    e.lanes[0] = true;
+    drainTurn(e);
+    // player 2 starts with a fresh table
+    expect(e.currentPlayer).toBe(1);
+    expect(e.targetsDown.some(Boolean)).toBe(false);
+    expect(e.lanes.some(Boolean)).toBe(false);
+    expect(e.score).toBe(0);
+    expect(e.targetBodies.every((b) => b.isActive())).toBe(true);
+    drainTurn(e);
+    // player 1's progress comes back, including the dropped target
+    expect(e.currentPlayer).toBe(0);
+    expect(e.targetsDown[0]).toBe(true);
+    expect(e.lanes[0]).toBe(true);
+    steps(e, 0.05);
+    expect(e.targetBodies[0].isActive()).toBe(false);
+  });
+
+  it('an extra ball is shot again by the same player before the turn passes', () => {
+    const { e } = makeEngine({ players: 2, extraBallScore: 10000 });
+    e.startGame();
+    steps(e, 0.2);
+    e.award(20000, null);
+    expect(e.extraBalls).toBe(1);
+    drainTurn(e);
+    expect(e.currentPlayer).toBe(0);
+    expect(e.ballNumber).toBe(1);
+    drainTurn(e);
+    expect(e.currentPlayer).toBe(1);
+    expect(e.ballNumber).toBe(1);
+  });
+
+  it('a tilt with the "end game" penalty only ends that player\'s game', () => {
+    const { e } = makeEngine({ players: 2, ballsPerGame: 2, tiltPenalty: 'endGame' });
+    e.startGame();
+    steps(e, 0.2);
+    launch(e, 0.8);
+    steps(e, 1.5);
+    for (let i = 0; i < 12 && !e.tilted; i++) e.nudge('up');
+    expect(e.tilted).toBe(true);
+    drainTurn(e);
+    expect(e.phase).toBe('playing');
+    expect(e.currentPlayer).toBe(1);
+    drainTurn(e); // P2 ball 1
+    expect(e.currentPlayer).toBe(1); // P1 is out, P2 continues
+    expect(e.ballNumber).toBe(2);
+    drainTurn(e);
+    expect(e.phase).toBe('gameOver');
+  });
+
+  it('restarting resets every player', () => {
+    const { e } = makeEngine({ players: 2 });
+    e.startGame();
+    e.award(5000, null);
+    drainTurn(e);
+    e.startGame();
+    expect(e.currentPlayer).toBe(0);
+    expect(e.scores).toEqual([0, 0]);
+    expect(e.snapshot().playerCount).toBe(2);
   });
 });

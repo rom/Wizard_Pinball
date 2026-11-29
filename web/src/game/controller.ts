@@ -26,7 +26,7 @@ export class GameController {
   private pointerActions = new Map<number, Action>();
   /** When true (menus / dialogs open) gameplay keys are ignored. */
   inputBlocked = false;
-  onGameOver: ((score: number) => void) | null = null;
+  onGameOver: ((scores: number[]) => void) | null = null;
   onUserPause: (() => void) | null = null;
   onStartRequest: (() => void) | null = null;
   /** Called when the controller itself changes a setting (mute / music keys). */
@@ -49,7 +49,7 @@ export class GameController {
     this.sound.setMusicKey(keys[idx % keys.length]);
     return new PinballEngine(getTable(this.settings.tableId), this.settings, {
       sound: (n, v) => this.sound.play(n, v),
-      gameOver: (score) => this.onGameOver?.(score),
+      gameOver: (scores) => this.onGameOver?.(scores),
     });
   }
 

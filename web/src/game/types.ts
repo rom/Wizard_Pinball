@@ -180,6 +180,8 @@ export interface Settings {
   tableId: string;
   difficulty: Difficulty;
   ballsPerGame: number;
+  /** Number of players taking alternating turns (1–4). */
+  players: number;
   multiball: boolean;
   multiballBalls: number;
   /** Number of qualifying shots (bank completions, ramps, saucers) that start multiball. */

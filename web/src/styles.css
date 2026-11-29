@@ -91,6 +91,38 @@ button {
   white-space: nowrap;
 }
 
+.brand-emblem {
+  border-radius: 7px;
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--neon) 60%, transparent));
+}
+
+.logotype {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.logo .logotype {
+  width: min(340px, 75%);
+  margin: 0 auto;
+}
+
+.menu-options {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.menu-options .seg {
+  flex: 0 1 auto;
+}
+
+.bb-logotype {
+  width: 100%;
+}
+
 .brand-orb {
   width: 22px;
   height: 22px;
@@ -562,6 +594,102 @@ button {
 
 .compact .pf-status {
   display: none;
+}
+
+.dmd-player {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.3em;
+  color: #ffd27a;
+}
+
+.compact .dmd-player {
+  font-size: 10px;
+}
+
+.player-scores {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 6px;
+}
+
+.player-scores li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.player-scores li b {
+  font-family: var(--font-num);
+  font-weight: 400;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.player-scores li.up {
+  border-color: var(--accent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 40%, transparent);
+  color: var(--accent);
+}
+
+.compact .player-scores {
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+
+.compact .player-scores li {
+  padding: 2px 6px;
+  font-size: 12px;
+}
+
+.winner {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 22px;
+  letter-spacing: 0.1em;
+  color: var(--accent);
+  text-shadow: 0 0 14px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+
+.player-results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+}
+
+.player-results li {
+  display: grid;
+  grid-template-columns: 28px 1fr auto;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  font-weight: 700;
+}
+
+.player-results li.win {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  outline: 1px solid var(--accent);
+}
+
+.player-results .score {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
 }
 
 /* ---------------------------------------------------------------- touch */
