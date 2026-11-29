@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 )
@@ -77,9 +78,12 @@ func (s *Sessions) Start(table, difficulty string, players int) (*Session, error
 	if players < 1 || players > 4 {
 		return nil, fmt.Errorf("%w: players must be 1-4", ErrInvalid)
 	}
+	now := s.now()
+	if err := checkSpecialTable(table, now); err != nil {
+		return nil, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	now := s.now()
 	if len(s.byID) >= maxSessions {
 		s.expireLocked(now, true)
 	}
@@ -139,4 +143,27 @@ func (s *Sessions) expireLocked(now time.Time, force bool) {
 	if force && len(s.byID) >= maxSessions && oldest != nil {
 		delete(s.byID, oldest.ID)
 	}
+}
+
+// checkSpecialTable applies the rules for high-score lists that are not plain
+// built-in tables: a daily challenge ("daily-YYYY-MM-DD") can only be played on
+// its own day (one day of slack either way for time zones and clock skew), and
+// custom editor tables ("custom-…") only exist in one browser, so they get no
+// server high scores.
+func checkSpecialTable(table string, now time.Time) error {
+	if strings.HasPrefix(table, "custom-") {
+		return fmt.Errorf("%w: custom tables have no server high scores", ErrInvalid)
+	}
+	if !strings.HasPrefix(table, "daily-") {
+		return nil
+	}
+	day, err := time.Parse("2006-01-02", strings.TrimPrefix(table, "daily-"))
+	if err != nil {
+		return fmt.Errorf("%w: bad daily challenge id", ErrInvalid)
+	}
+	today := now.UTC().Truncate(24 * time.Hour)
+	if d := day.Sub(today); d < -24*time.Hour || d > 24*time.Hour {
+		return fmt.Errorf("%w: that daily challenge is not open", ErrInvalid)
+	}
+	return nil
 }

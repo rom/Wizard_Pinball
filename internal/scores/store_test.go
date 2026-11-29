@@ -228,3 +228,18 @@ func TestSubmissionRateLimit(t *testing.T) {
 		t.Fatal("expected 429 after many submissions from one address")
 	}
 }
+
+func TestDailyAndCustomTableSessions(t *testing.T) {
+	s := NewSessions()
+	s.now = func() time.Time { return time.Date(2026, 11, 29, 23, 30, 0, 0, time.UTC) }
+	for _, ok := range []string{"daily-2026-11-29", "daily-2026-11-28", "daily-2026-11-30", "wizards-tower"} {
+		if _, err := s.Start(ok, "normal", 1); err != nil {
+			t.Errorf("%s: unexpected error %v", ok, err)
+		}
+	}
+	for _, bad := range []string{"daily-2026-11-26", "daily-2026-12-05", "daily-yesterday", "custom-abc123"} {
+		if _, err := s.Start(bad, "normal", 1); err == nil {
+			t.Errorf("%s: want an error", bad)
+		}
+	}
+}

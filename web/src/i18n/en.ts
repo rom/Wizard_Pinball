@@ -169,6 +169,7 @@ export const en = {
   'app.rightFlipper': 'Right flipper',
   'app.plunger': 'Plunger',
   'app.pressStart': 'PRESS {key} TO PLAY',
+  'app.tapToPlay': 'TAP FOR THE MENU',
   'app.anyKey': 'any key or tap for the menu',
   'app.gamepadConnected': 'Gamepad connected: {name}',
   'app.achievementUnlocked': 'Achievement unlocked: {title}',

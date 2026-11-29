@@ -165,6 +165,7 @@ export const sv: Dict = {
   'app.rightFlipper': 'Höger flipper',
   'app.plunger': 'Fjäder',
   'app.pressStart': 'TRYCK {key} FÖR ATT SPELA',
+  'app.tapToPlay': 'TRYCK PÅ SKÄRMEN FÖR MENYN',
   'app.anyKey': 'valfri tangent eller tryck för menyn',
   'app.gamepadConnected': 'Handkontroll ansluten: {name}',
   'app.achievementUnlocked': 'Prestation upplåst: {title}',

@@ -3,6 +3,8 @@ import { addLocal, cleanName, fetchGlobal, localScores, qualifies, saveName, sav
 import type { ScoreEntry } from '../game/highscores';
 import type { Difficulty } from '../game/types';
 import { ScoreList } from './HighScores';
+import { ACHIEVEMENTS } from '../game/stats';
+import { fmt, t } from '../i18n';
 
 /**
  * Game-over screen. With several players it ranks them, names the winner and
@@ -17,7 +19,10 @@ export function GameOver({
   onNewHighScore,
   session,
   extra,
+  achievements = [],
 }: {
+  /** Achievements unlocked by this game. */
+  achievements?: string[];
   /** Server game session (see highscores.startSession). */
   session: Promise<string | null>;
   /** Extra content (online match results). */
@@ -76,7 +81,7 @@ export function GameOver({
   const submit = useCallback(async () => {
     if (entering < 0) return;
     const i = entering;
-    const n = cleanName(name) || (multi ? `PLAYER ${i + 1}` : 'WIZARD');
+    const n = cleanName(name) || (multi ? t('common.playerN', { n: i + 1 }).toUpperCase() : 'WIZARD');
     saveName(n, i);
     const entry: ScoreEntry = { name: n, score: scores[i], table: tableId, difficulty, date: new Date().toISOString() };
     addLocal(entry);
@@ -94,26 +99,41 @@ export function GameOver({
   const highlight = saved[saved.length - 1] ?? null;
 
   return (
-    <div className="overlay gameover" role="dialog" aria-label="Game over">
+    <div className="overlay gameover" role="dialog" aria-label={t('go.title')}>
       <div className="panel">
-        <h1 className="neon-title">GAME OVER</h1>
+        <h1 className="neon-title">{t('go.title')}</h1>
         {multi ? (
           <>
-            <p className="winner">{winners.length > 1 ? `TIE · ${winners.map((i) => `PLAYER ${i + 1}`).join(' & ')}` : `PLAYER ${winners[0] + 1} WINS!`}</p>
+            <p className="winner">{winners.length > 1 ? t('go.tie', { names: winners.map((i) => t('common.playerN', { n: i + 1 }).toUpperCase()).join(' & ') }) : t('go.wins', { n: winners[0] + 1 })}</p>
             <ol className="player-results">
               {ranking.map(({ s, i }, rank) => (
                 <li key={i} className={s === best ? 'win' : ''}>
                   <span className="rank">{rank + 1}</span>
-                  <span className="name">Player {i + 1}</span>
-                  <span className="score">{s.toLocaleString('en-US')}</span>
+                  <span className="name">{t('common.playerN', { n: i + 1 })}</span>
+                  <span className="score">{fmt(s)}</span>
                 </li>
               ))}
             </ol>
           </>
         ) : (
-          <div className="final-score">{scores[0].toLocaleString('en-US')}</div>
+          <div className="final-score">{fmt(scores[0])}</div>
         )}
         {extra}
+        {achievements.length > 0 && (
+          <div className="ach-unlocked" role="status">
+            <h3>{t('go.achievements')}</h3>
+            <ul>
+              {achievements.map((id) => (
+                <li key={id}>
+                  <span className="ach-icon" aria-hidden="true">
+                    {ACHIEVEMENTS.find((a) => a.id === id)?.icon}
+                  </span>
+                  <b>{t(`ach.${id}` as never)}</b> <small>{t(`ach.${id}.desc` as never)}</small>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         {entering >= 0 ? (
           <form
             className="name-entry"
@@ -123,41 +143,41 @@ export function GameOver({
             }}
           >
             <p className="new-hs">
-              {multi ? `PLAYER ${entering + 1} – ` : ''}
-              {scores[entering] > prevBest ? '★ NEW HIGH SCORE ★' : 'You made the high score list!'}
+              {multi ? t('go.playerPrefix', { n: entering + 1 }) : ''}
+              {scores[entering] > prevBest ? t('go.newHigh') : t('go.madeList')}
             </p>
             <label>
-              {multi ? `Player ${entering + 1}, enter your name` : 'Enter your name'}
-              <input ref={inputRef} value={name} maxLength={12} onChange={(e) => setName(e.target.value)} placeholder={multi ? `PLAYER ${entering + 1}` : 'WIZARD'} autoComplete="nickname" />
+              {multi ? t('go.enterNamePlayer', { n: entering + 1 }) : t('go.enterName')}
+              <input ref={inputRef} value={name} maxLength={12} onChange={(e) => setName(e.target.value)} placeholder={multi ? t('common.playerN', { n: entering + 1 }).toUpperCase() : 'WIZARD'} autoComplete="nickname" />
             </label>
             <div className="modal-actions center">
               <button className="btn primary" type="submit">
-                Save score
+                {t('go.saveScore')}
               </button>
               <button className="btn ghost" type="button" onClick={() => setDone((d) => [...d, entering])}>
-                Skip
+                {t('common.skip')}
               </button>
             </div>
           </form>
         ) : (
           <div className="score-cols">
             <section>
-              <h3>This device</h3>
+              <h3>{t('hs.device')}</h3>
               <ScoreList entries={local} highlight={highlight} empty="" />
             </section>
             <section>
-              <h3>Server</h3>
-              <ScoreList entries={global} highlight={highlight} empty="Server unavailable" />
+              <h3>{t('hs.serverShort')}</h3>
+              <ScoreList entries={global} highlight={highlight} empty={t('hs.serverUnavailable')} />
               {serverNote && <p className="hint">{serverNote}</p>}
             </section>
           </div>
         )}
         <div className="modal-actions center">
           <button className="btn primary" onClick={onPlayAgain} disabled={entering >= 0}>
-            Play again
+            {t('go.playAgain')}
           </button>
           <button className="btn ghost" onClick={onMenu}>
-            Main menu <small>(Esc)</small>
+            {t('go.mainMenu')} <small>(Esc)</small>
           </button>
         </div>
       </div>

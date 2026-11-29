@@ -56,7 +56,7 @@ export function twistOverrides(twist: TwistId): Partial<Settings> {
 
 export function dailyFor(date = utcDate()): DailyChallenge {
   const h = hash(`wizard-pinball/${date}`);
-  const builtIn = TABLES.filter((t) => t.tier !== 'custom');
+  const builtIn = TABLES; // built-in tables only (custom tables live in one browser)
   const tableId = builtIn[h % builtIn.length].id;
   const difficulty = DAILY_DIFFICULTIES[(h >>> 8) % DAILY_DIFFICULTIES.length];
   const twist = TWISTS[(h >>> 16) % TWISTS.length];
