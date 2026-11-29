@@ -4,18 +4,20 @@ import { TABLES } from '../game/tables';
 import type { Action, Settings, TiltPenalty } from '../game/types';
 import { Modal } from './Modal';
 
-type Tab = 'game' | 'rules' | 'controls' | 'audio';
+type Tab = 'game' | 'display' | 'rules' | 'controls' | 'audio';
 
 export function SettingsPanel({
   settings,
   onChange,
   onClose,
   inGame,
+  viewError,
 }: {
   settings: Settings;
   onChange: (s: Settings) => void;
   onClose: () => void;
   inGame: boolean;
+  viewError?: string | null;
 }) {
   const [tab, setTab] = useState<Tab>('game');
   const [listening, setListening] = useState<{ action: Action; slot: number } | null>(null);
@@ -51,6 +53,7 @@ export function SettingsPanel({
         {(
           [
             ['game', 'Gameplay'],
+            ['display', 'Display'],
             ['rules', 'Rules & scoring'],
             ['controls', 'Controls'],
             ['audio', 'Sound'],
@@ -88,6 +91,15 @@ export function SettingsPanel({
             {preset.ballSave ? `${preset.ballSave}s` : 'off'} · {preset.centerPost ? 'centre post · ' : ''}
             {preset.kickback ? 'outlane kickbacks · ' : ''}score ×{preset.scoreMultiplier}
           </p>
+          <Field label="Players">
+            <div className="seg">
+              {[1, 2, 3, 4].map((n) => (
+                <button key={n} className={settings.players === n ? 'active' : ''} onClick={() => set('players', n)}>
+                  {n}
+                </button>
+              ))}
+            </div>
+          </Field>
           <Field label={`Balls per game: ${settings.ballsPerGame}`}>
             <input type="range" min={1} max={9} value={settings.ballsPerGame} onChange={(e) => set('ballsPerGame', +e.target.value)} />
           </Field>
@@ -108,6 +120,44 @@ export function SettingsPanel({
           <Field label="Touch hints">
             <Toggle value={settings.showTouchHints} onChange={(v) => set('showTouchHints', v)} />
           </Field>
+        </div>
+      )}
+
+      {tab === 'display' && (
+        <div className="form">
+          <Field label="View">
+            <div className="seg">
+              {(
+                [
+                  ['3d', '3D (fixed camera)'],
+                  ['2d', '2D (top-down)'],
+                ] as const
+              ).map(([v, label]) => (
+                <button key={v} className={settings.view === v ? 'active' : ''} onClick={() => set('view', v)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          </Field>
+          <Field label="3D style">
+            <div className="seg">
+              {(
+                [
+                  ['realistic', 'Realistic'],
+                  ['arcade', 'Arcade'],
+                ] as const
+              ).map(([v, label]) => (
+                <button key={v} className={settings.style3d === v ? 'active' : ''} disabled={settings.view !== '3d'} onClick={() => set('style3d', v)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          </Field>
+          <p className="hint">
+            Realistic: wood cabinet, chrome rails, reflective ball and soft shadows. Arcade: black cabinet with neon edges and a bloom glow. The 3D camera stays fixed at
+            the player&apos;s position and only zooms to fit the window. The physics is identical in both views.
+          </p>
+          {viewError && <p className="note">3D is not available on this device ({viewError}), so the 2D view is shown.</p>}
         </div>
       )}
 

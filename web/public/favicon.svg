@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="45%" r="60%">
+      <stop offset="0" stop-color="#2a145e"/>
+      <stop offset="1" stop-color="#0a0420"/>
+    </radialGradient>
+    <radialGradient id="ball" cx="36%" cy="34%" r="70%">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.3" stop-color="#e3e8f6"/>
+      <stop offset="0.75" stop-color="#7d86a3"/>
+      <stop offset="1" stop-color="#363c52"/>
+    </radialGradient>
+    <linearGradient id="hat" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d36bff"/>
+      <stop offset="1" stop-color="#5b1fb8"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffe9a0"/>
+      <stop offset="1" stop-color="#ffb627"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#bg)"/>
+  <rect x="2" y="2" width="60" height="60" rx="12" fill="none" stroke="#ff4fd8" stroke-width="2.5" opacity="0.9"/>
+  <!-- chrome ball -->
+  <circle cx="32" cy="41" r="16" fill="url(#ball)"/>
+  <path d="M20 47a14 14 0 0 0 18 7" fill="none" stroke="#a879ff" stroke-width="2" stroke-linecap="round" opacity="0.8"/>
+  <!-- wizard hat -->
+  <path d="M15 29 C22 25 28 14 33 5 C35 2 40 3 42 6 C39 7 37 9 37 13 C38 18 43 24 49 29 Z" fill="url(#hat)"/>
+  <ellipse cx="32" cy="29" rx="20" ry="4.5" fill="#4a1696"/>
+  <path d="M17.5 27.5 C25 24.5 39 24.5 46.5 27.5 L46 30 C39 27.5 25 27.5 18 30 Z" fill="url(#gold)"/>
+  <path d="M30 16 l1.2 2.6 2.8 .3 -2.1 1.9 .6 2.8 -2.5 -1.4 -2.5 1.4 .6 -2.8 -2.1 -1.9 2.8 -.3z" fill="url(#gold)"/>
+  <circle cx="41.5" cy="5.5" r="2" fill="#ffe9a0"/>
+</svg>

@@ -3,10 +3,24 @@ import { PinballEngine } from './engine';
 import type { HudSnapshot } from './engine';
 import { PF_RIGHT, TABLE_H, TABLE_W } from './geometry';
 import { Renderer } from './renderer';
+import type { Renderer3D, Style3D } from './renderer3d';
 import { TABLES, getTable } from './tables';
-import type { Action, Settings } from './types';
+import type { Action, Pt, Settings } from './types';
 
 type Listener = () => void;
+
+/** What the controller needs from a 2D or 3D table renderer. */
+interface TableRenderer {
+  resize(cssWidth: number, cssHeight: number, dpr: number): void;
+  draw(): void;
+  rebuild(): void;
+  screenToTable?(clientX: number, clientY: number): Pt | null;
+  dispose?(): void;
+}
+
+// three.js is only downloaded when the 3D view is first used
+let renderer3dModule: Promise<typeof import('./renderer3d')> | null = null;
+const load3D = () => (renderer3dModule ??= import('./renderer3d'));
 
 /**
  * Owns the engine, renderer, audio and input, and runs the animation loop.
@@ -16,8 +30,16 @@ export class GameController {
   engine: PinballEngine;
   readonly sound = new SoundFx();
   settings: Settings;
-  private renderer: Renderer | null = null;
+  private renderer: TableRenderer | null = null;
   private canvas: HTMLCanvasElement | null = null;
+  private canvas3d: HTMLCanvasElement | null = null;
+  private size = { w: 0, h: 0 };
+  private rendererGen = 0;
+  /** The view actually on screen (3D falls back to 2D if WebGL is unavailable). */
+  activeView: '2d' | '3d' = '2d';
+  /** Set when the 3D view could not start (no WebGL). */
+  view3dError: string | null = null;
+  onViewChanged: (() => void) | null = null;
   private raf = 0;
   private lastTs: number | null = null;
   private listeners = new Set<Listener>();
@@ -26,7 +48,7 @@ export class GameController {
   private pointerActions = new Map<number, Action>();
   /** When true (menus / dialogs open) gameplay keys are ignored. */
   inputBlocked = false;
-  onGameOver: ((score: number) => void) | null = null;
+  onGameOver: ((scores: number[]) => void) | null = null;
   onUserPause: (() => void) | null = null;
   onStartRequest: (() => void) | null = null;
   /** Called when the controller itself changes a setting (mute / music keys). */
@@ -49,14 +71,16 @@ export class GameController {
     this.sound.setMusicKey(keys[idx % keys.length]);
     return new PinballEngine(getTable(this.settings.tableId), this.settings, {
       sound: (n, v) => this.sound.play(n, v),
-      gameOver: (score) => this.onGameOver?.(score),
+      gameOver: (scores) => this.onGameOver?.(scores),
     });
   }
 
   // ------------------------------------------------------------- lifecycle
-  attach(canvas: HTMLCanvasElement): void {
+  attach(canvas: HTMLCanvasElement, canvas3d: HTMLCanvasElement): void {
     this.canvas = canvas;
-    this.renderer = new Renderer(canvas, this.engine);
+    this.canvas3d = canvas3d;
+    canvas3d.addEventListener('pointerdown', this.onPointerDown, { passive: false });
+    this.createRenderer();
     window.addEventListener('keydown', this.onKeyDown, { passive: false });
     window.addEventListener('keyup', this.onKeyUp, { passive: false });
     window.addEventListener('blur', this.onBlur);
@@ -76,14 +100,58 @@ export class GameController {
     window.removeEventListener('blur', this.onBlur);
     document.removeEventListener('visibilitychange', this.onVisibility);
     this.canvas?.removeEventListener('pointerdown', this.onPointerDown);
+    this.canvas3d?.removeEventListener('pointerdown', this.onPointerDown);
+    this.renderer?.dispose?.();
+    this.rendererGen++;
     window.removeEventListener('pointerup', this.onPointerUp);
     window.removeEventListener('pointercancel', this.onPointerUp);
     this.renderer = null;
     this.canvas = null;
+    this.canvas3d = null;
   }
 
   resize(cssW: number, cssH: number): void {
+    this.size = { w: cssW, h: cssH };
     this.renderer?.resize(cssW, cssH, window.devicePixelRatio || 1);
+  }
+
+  /** Build the renderer for the current engine and view setting (2D, or 3D loaded on demand). */
+  private createRenderer(): void {
+    const gen = ++this.rendererGen;
+    const engine = this.engine;
+    const use = (r: TableRenderer, view: '2d' | '3d') => {
+      this.renderer?.dispose?.();
+      this.renderer = r;
+      this.activeView = view;
+      if (this.canvas) this.canvas.style.display = view === '2d' ? '' : 'none';
+      if (this.canvas3d) this.canvas3d.style.display = view === '3d' ? '' : 'none';
+      if (this.size.w > 0) r.resize(this.size.w, this.size.h, window.devicePixelRatio || 1);
+      this.onViewChanged?.();
+    };
+    if (this.settings.view !== '3d' || !this.canvas3d) {
+      if (this.canvas) use(new Renderer(this.canvas, engine), '2d');
+      return;
+    }
+    // keep showing 2D until three.js has loaded
+    if (!this.renderer && this.canvas) use(new Renderer(this.canvas, engine), '2d');
+    const style: Style3D = this.settings.style3d;
+    void load3D()
+      .then((mod) => {
+        if (gen !== this.rendererGen || !this.canvas3d) return;
+        let r: Renderer3D;
+        try {
+          r = new mod.Renderer3D(this.canvas3d, engine, style);
+        } catch (err) {
+          throw err instanceof Error ? err : new Error(String(err));
+        }
+        this.view3dError = null;
+        use(r, '3d');
+      })
+      .catch((err: unknown) => {
+        if (gen !== this.rendererGen) return;
+        this.view3dError = err instanceof Error ? err.message : 'WebGL is not available';
+        if (this.canvas) use(new Renderer(this.canvas, engine), '2d');
+      });
   }
 
   private frame = (ts: number) => {
@@ -92,7 +160,18 @@ export class GameController {
     this.lastTs = ts;
     this.engine.update(dt);
     this.updateMusic();
-    this.renderer?.draw();
+    try {
+      this.renderer?.draw();
+    } catch (err) {
+      // a lost WebGL context or similar: fall back to the 2D view
+      if (this.activeView === '3d' && this.canvas) {
+        this.view3dError = err instanceof Error ? err.message : '3D view failed';
+        this.renderer?.dispose?.();
+        this.renderer = null;
+        this.settings = { ...this.settings, view: '2d' };
+        this.createRenderer();
+      } else throw err;
+    }
     this.publish();
   };
 
@@ -171,9 +250,17 @@ export class GameController {
     this.onSettingsChanged?.(this.settings);
   }
 
+  setView(view: '2d' | '3d'): void {
+    this.settings = { ...this.settings, view };
+    this.engine.settings.view = view;
+    this.createRenderer();
+    this.onSettingsChanged?.(this.settings);
+  }
+
   /** Apply new settings. Table or difficulty changes rebuild the table (and end any game). */
   applySettings(next: Settings): void {
     const rebuild = next.tableId !== this.settings.tableId || next.difficulty !== this.settings.difficulty;
+    const newView = next.view !== this.settings.view || next.style3d !== this.settings.style3d;
     this.settings = next;
     this.sound.setMuted(next.muted);
     this.sound.setVolume(next.volume);
@@ -183,6 +270,7 @@ export class GameController {
     } else {
       // rules are read live from the settings object
       Object.assign(this.engine.settings, next);
+      if (newView) this.createRenderer();
     }
     this.publish();
   }
@@ -191,11 +279,7 @@ export class GameController {
   resetTable(): void {
     this.held.clear();
     this.engine = this.createEngine();
-    if (this.canvas) {
-      this.renderer = new Renderer(this.canvas, this.engine);
-      const r = this.canvas.parentElement?.getBoundingClientRect();
-      if (r) this.resize(r.width, r.height);
-    }
+    if (this.canvas) this.createRenderer();
     this.lastTs = null;
     this.publish();
   }
@@ -251,6 +335,9 @@ export class GameController {
       case 'music':
         if (edge) this.setMusicEnabled(!this.settings.musicEnabled);
         break;
+      case 'view':
+        if (edge) this.setView(this.settings.view === '3d' ? '2d' : '3d');
+        break;
     }
   }
 
@@ -296,16 +383,26 @@ export class GameController {
     if (this.inputBlocked || !this.canvas) return;
     ev.preventDefault();
     this.sound.unlock();
-    const r = this.canvas.getBoundingClientRect();
-    const x = ((ev.clientX - r.left) / r.width) * TABLE_W;
-    const y = ((ev.clientY - r.top) / r.height) * TABLE_H;
+    let x: number;
+    let y: number;
+    const hit = this.renderer?.screenToTable?.(ev.clientX, ev.clientY);
+    if (this.renderer?.screenToTable) {
+      // 3D: use the point on the playfield under the finger, or the screen half if off-table
+      const r = (ev.currentTarget as HTMLElement).getBoundingClientRect();
+      x = hit ? hit.x : ((ev.clientX - r.left) / r.width) * TABLE_W;
+      y = hit ? hit.y : TABLE_H / 2;
+    } else {
+      const r = this.canvas.getBoundingClientRect();
+      x = ((ev.clientX - r.left) / r.width) * TABLE_W;
+      y = ((ev.clientY - r.top) / r.height) * TABLE_H;
+    }
     let action: Action;
     if (this.engine.phase === 'attract' || this.engine.phase === 'gameOver') return;
     if ((x > PF_RIGHT - 0.6 && y > 22) || (this.hud.ballInShooter && y > 38 && x > TABLE_W * 0.75)) action = 'plunger';
     else action = x < TABLE_W / 2 ? 'leftFlipper' : 'rightFlipper';
     this.pointerActions.set(ev.pointerId, action);
     try {
-      this.canvas.setPointerCapture(ev.pointerId);
+      (ev.currentTarget as HTMLElement).setPointerCapture(ev.pointerId);
     } catch {
       /* ignore */
     }

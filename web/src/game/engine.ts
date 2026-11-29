@@ -109,7 +109,8 @@ export type SoundName =
 
 export interface EngineHooks {
   sound(name: SoundName, volume?: number): void;
-  gameOver?(score: number): void;
+  /** Final scores, one per player. */
+  gameOver?(scores: number[]): void;
 }
 
 export type Phase = 'attract' | 'playing' | 'bonus' | 'gameOver';
@@ -159,6 +160,11 @@ export interface HudSnapshot {
   phase: Phase;
   paused: boolean;
   score: number;
+  playerCount: number;
+  /** 0-based index of the player whose turn it is. */
+  currentPlayer: number;
+  /** All players' scores, comma separated (a string so snapshots compare cheaply). */
+  scores: string;
   ball: number;
   ballsPerGame: number;
   extraBalls: number;
@@ -191,6 +197,29 @@ export interface HudSnapshot {
   lockLit: boolean;
   locks: number;
   locksNeeded: number;
+}
+
+/** Everything that belongs to one player and survives between their turns. */
+export interface PlayerState {
+  score: number;
+  ballsPlayed: number;
+  extraBalls: number;
+  extraBallAwarded: boolean;
+  /** Finished early (tilt with the "end game" penalty). */
+  out: boolean;
+  lanes: boolean[];
+  targetsDown: boolean[];
+  bankCompletions: number;
+  multiballProgress: number;
+  locks: number;
+  lockLit: boolean;
+  standupLit: boolean[][];
+  toyHits: number[];
+  toyHitsTotal: number;
+  toysDefeated: number;
+  captiveHits: number;
+  rampShots: number;
+  spinnerRevs: number;
 }
 
 export interface SpinnerState {
@@ -270,6 +299,8 @@ export class PinballEngine {
 
   // Game state
   phase: Phase = 'attract';
+  players: PlayerState[] = [];
+  currentPlayer = 0;
   score = 0;
   ballNumber = 0;
   extraBalls = 0;
@@ -620,8 +651,11 @@ export class PinballEngine {
 
   // ------------------------------------------------------------------ game flow
   /** Start (or restart) a game cleanly. */
-  startGame(): void {
+  startGame(playerCount = this.settings.players ?? 1): void {
     for (const b of [...this.balls]) this.removeBall(b);
+    const n = Math.max(1, Math.min(4, Math.round(playerCount)));
+    this.players = Array.from({ length: n }, () => this.freshPlayer());
+    this.currentPlayer = 0;
     this.score = 0;
     this.ballNumber = 1;
     this.extraBalls = 0;
@@ -654,8 +688,91 @@ export class PinballEngine {
     this.autoFireAt = -1;
     this.phase = 'playing';
     this.hooks.sound('start');
-    this.message('BALL 1', 'Pull the plunger to launch', 2.5);
+    if (n > 1) this.message('PLAYER 1', 'Ball 1 · pull the plunger to launch', 2.5);
+    else this.message('BALL 1', 'Pull the plunger to launch', 2.5);
     this.newBall();
+  }
+
+  private freshPlayer(): PlayerState {
+    return {
+      score: 0,
+      ballsPlayed: 0,
+      extraBalls: 0,
+      extraBallAwarded: false,
+      out: false,
+      lanes: this.layout.topLanes.xs.map(() => false),
+      targetsDown: this.layout.targetBank.targets.map(() => false),
+      bankCompletions: 0,
+      multiballProgress: 0,
+      locks: 0,
+      lockLit: false,
+      standupLit: this.standups.map((g) => g.targets.map(() => false)),
+      toyHits: this.toys.map(() => 0),
+      toyHitsTotal: 0,
+      toysDefeated: 0,
+      captiveHits: 0,
+      rampShots: 0,
+      spinnerRevs: 0,
+    };
+  }
+
+  get playerCount(): number {
+    return Math.max(1, this.players.length);
+  }
+
+  /** Scores of all players (the current player's live score included). */
+  get scores(): number[] {
+    if (this.players.length === 0) return [this.score];
+    return this.players.map((p, i) => (i === this.currentPlayer ? this.score : p.score));
+  }
+
+  /** Copy the live table state into the current player's record. */
+  private saveProgress(): void {
+    const p = this.players[this.currentPlayer];
+    if (!p) return;
+    // a completed bank / group that is waiting for its reset counts as reset
+    const bankPending = this.bankResetAt > 0;
+    p.score = this.score;
+    p.extraBalls = this.extraBalls;
+    p.extraBallAwarded = this.extraBallAwarded;
+    p.lanes = [...this.lanes];
+    p.targetsDown = bankPending ? this.targetsDown.map(() => false) : [...this.targetsDown];
+    p.bankCompletions = this.bankCompletions;
+    p.multiballProgress = this.multiballProgress;
+    p.locks = this.locks;
+    p.lockLit = this.lockLit;
+    p.standupLit = this.standupLit.map((g, gi) => (this.standupResetAt[gi] > 0 ? g.map(() => false) : [...g]));
+    p.toyHits = this.toys.map((t) => t.hits);
+    p.toyHitsTotal = this.toyHits;
+    p.toysDefeated = this.toysDefeated;
+    p.captiveHits = this.captiveHits;
+    p.rampShots = this.rampShots;
+    p.spinnerRevs = this.spinnerRevs;
+  }
+
+  /** Restore a player's table state (lit lanes, dropped targets, locks…). */
+  private loadProgress(i: number): void {
+    const p = this.players[i];
+    this.currentPlayer = i;
+    this.score = p.score;
+    this.ballNumber = p.ballsPlayed + 1;
+    this.extraBalls = p.extraBalls;
+    this.extraBallAwarded = p.extraBallAwarded;
+    this.lanes = [...p.lanes];
+    this.resetTargets();
+    this.targetsDown = [...p.targetsDown];
+    this.bankCompletions = p.bankCompletions;
+    this.multiballProgress = p.multiballProgress;
+    this.locks = p.locks;
+    this.lockLit = p.lockLit;
+    this.standupLit = p.standupLit.map((g) => [...g]);
+    this.standupResetAt = this.standups.map(() => -1);
+    this.toys.forEach((t, k) => (t.hits = p.toyHits[k] ?? 0));
+    this.toyHits = p.toyHitsTotal;
+    this.toysDefeated = p.toysDefeated;
+    this.captiveHits = p.captiveHits;
+    this.rampShots = p.rampShots;
+    this.spinnerRevs = p.spinnerRevs;
   }
 
   private newBall(): void {
@@ -727,19 +844,41 @@ export class PinballEngine {
       this.bonusAwarded = true;
       if (!this.tilted && this.settings.endOfBallBonus) this.addRaw(this.bonus * this.bonusMultiplier);
     }
-    if (this.endGameAfterBall) return this.gameOver();
-    if (this.extraBalls > 0) {
+    const multi = this.playerCount > 1;
+    const me = this.players[this.currentPlayer];
+    if (this.endGameAfterBall) {
+      // tilt with the "end game" penalty: this player's game is over
+      this.endGameAfterBall = false;
+      if (me) me.out = true;
+    } else if (this.extraBalls > 0) {
       this.extraBalls--;
       this.phase = 'playing';
-      this.message('SHOOT AGAIN', `Ball ${this.ballNumber}`, 2.2);
+      this.message('SHOOT AGAIN', multi ? `Player ${this.currentPlayer + 1} · ball ${this.ballNumber}` : `Ball ${this.ballNumber}`, 2.2);
       this.newBall();
       return;
     }
-    if (this.ballNumber >= this.settings.ballsPerGame) return this.gameOver();
-    this.ballNumber++;
+    if (me) me.ballsPlayed = Math.max(me.ballsPlayed, this.ballNumber);
+    this.saveProgress();
+    const next = this.nextPlayer();
+    if (next < 0) return this.gameOver();
+    this.loadProgress(next);
     this.phase = 'playing';
-    this.message(`BALL ${this.ballNumber}`, this.ballNumber === this.settings.ballsPerGame ? 'Last ball!' : '', 2.2);
+    const last = this.ballNumber === this.settings.ballsPerGame;
+    if (multi) this.message(`PLAYER ${next + 1}`, `Ball ${this.ballNumber}${last ? ' · last ball!' : ''}`, 2.4);
+    else this.message(`BALL ${this.ballNumber}`, last ? 'Last ball!' : '', 2.2);
+    if (multi) this.hooks.sound('start');
     this.newBall();
+  }
+
+  /** Next player (in turn order, wrapping) who still has balls left, or -1 when everyone is done. */
+  private nextPlayer(): number {
+    const n = this.players.length;
+    for (let k = 1; k <= n; k++) {
+      const i = (this.currentPlayer + k) % n;
+      const p = this.players[i];
+      if (!p.out && p.ballsPlayed < this.settings.ballsPerGame) return i;
+    }
+    return -1;
   }
 
   private gameOver(): void {
@@ -749,7 +888,8 @@ export class PinballEngine {
     this.flippers.forEach((f) => (f.pressed = false));
     this.message('GAME OVER', '', 9999);
     this.hooks.sound('gameOver');
-    this.hooks.gameOver?.(this.score);
+    this.saveProgress();
+    this.hooks.gameOver?.(this.scores);
   }
 
   // ------------------------------------------------------------------ scoring
@@ -1554,12 +1694,16 @@ export class PinballEngine {
 
   // ------------------------------------------------------------------ HUD
   snapshot(): HudSnapshot {
+    const scores = this.scores;
     const live = this.messages.filter((m) => m.until > this.time);
     const msg = live[live.length - 1];
     return {
       phase: this.phase,
       paused: this.paused,
       score: this.score,
+      playerCount: this.playerCount,
+      currentPlayer: this.currentPlayer,
+      scores: scores.join(','),
       ball: this.ballNumber,
       ballsPerGame: this.settings.ballsPerGame,
       extraBalls: this.extraBalls,

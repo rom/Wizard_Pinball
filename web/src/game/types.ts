@@ -172,7 +172,8 @@ export type Action =
   | 'start'
   | 'pause'
   | 'mute'
-  | 'music';
+  | 'music'
+  | 'view';
 
 export type TiltPenalty = 'off' | 'loseBall' | 'endGame';
 
@@ -180,6 +181,8 @@ export interface Settings {
   tableId: string;
   difficulty: Difficulty;
   ballsPerGame: number;
+  /** Number of players taking alternating turns (1–4). */
+  players: number;
   multiball: boolean;
   multiballBalls: number;
   /** Number of qualifying shots (bank completions, ramps, saucers) that start multiball. */
@@ -195,6 +198,10 @@ export interface Settings {
   keys: Record<Action, string[]>;
   muted: boolean;
   volume: number; // 0..1
+  /** Table view: classic top-down 2D or 3D with a fixed camera. */
+  view: '2d' | '3d';
+  /** Look of the 3D view. */
+  style3d: 'realistic' | 'arcade';
   musicEnabled: boolean;
   musicVolume: number; // 0..1
   showTouchHints: boolean;

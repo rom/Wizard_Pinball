@@ -94,6 +94,7 @@ export const ACTIONS: { id: Action; label: string }[] = [
   { id: 'pause', label: 'Pause / resume' },
   { id: 'mute', label: 'Mute all sound' },
   { id: 'music', label: 'Music on / off' },
+  { id: 'view', label: 'Switch 2D / 3D view' },
 ];
 
 export const DEFAULT_KEYS: Record<Action, string[]> = {
@@ -107,12 +108,14 @@ export const DEFAULT_KEYS: Record<Action, string[]> = {
   pause: ['KeyP', 'Escape'],
   mute: ['KeyM'],
   music: ['KeyN'],
+  view: ['KeyV'],
 };
 
 export const DEFAULT_SETTINGS: Settings = {
   tableId: 'wizards-tower',
   difficulty: 'normal',
   ballsPerGame: 3,
+  players: 1,
   multiball: true,
   multiballBalls: 3,
   multiballTrigger: 3,
@@ -126,6 +129,8 @@ export const DEFAULT_SETTINGS: Settings = {
   keys: DEFAULT_KEYS,
   muted: false,
   volume: 0.7,
+  view: '3d',
+  style3d: 'realistic',
   musicEnabled: true,
   musicVolume: 0.5,
   showTouchHints: true,
@@ -182,6 +187,7 @@ export function sanitizeSettings(p: Partial<Settings>): Settings {
     tableId: typeof p.tableId === 'string' ? p.tableId : d.tableId,
     difficulty: DIFFICULTIES.includes(p.difficulty as Difficulty) ? (p.difficulty as Difficulty) : d.difficulty,
     ballsPerGame: Math.round(clamp(p.ballsPerGame, 1, 9, d.ballsPerGame)),
+    players: Math.round(clamp(p.players, 1, 4, d.players)),
     multiball: typeof p.multiball === 'boolean' ? p.multiball : d.multiball,
     multiballBalls: Math.round(clamp(p.multiballBalls, 2, 4, d.multiballBalls)),
     multiballTrigger: Math.round(clamp(p.multiballTrigger, 1, 6, d.multiballTrigger)),
@@ -195,6 +201,8 @@ export function sanitizeSettings(p: Partial<Settings>): Settings {
     keys,
     muted: typeof p.muted === 'boolean' ? p.muted : d.muted,
     volume: clamp(p.volume, 0, 1, d.volume),
+    view: p.view === '2d' || p.view === '3d' ? p.view : d.view,
+    style3d: p.style3d === 'arcade' || p.style3d === 'realistic' ? p.style3d : d.style3d,
     musicEnabled: typeof p.musicEnabled === 'boolean' ? p.musicEnabled : d.musicEnabled,
     musicVolume: clamp(p.musicVolume, 0, 1, d.musicVolume),
     showTouchHints: typeof p.showTouchHints === 'boolean' ? p.showTouchHints : d.showTouchHints,

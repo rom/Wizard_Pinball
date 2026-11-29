@@ -1,16 +1,27 @@
+<p align="center"><img src="docs/logo.png" alt="Wizard Pinball logotype" width="420"></p>
+
 # Wizard Pinball
 
 A physics-based pinball machine for the browser, with an original neon arcade look.
-The table is shown from above and always fits the window without distorting.
+Play it in **3D** from a fixed player's-eye camera (in a *realistic* or *arcade* style) or in classic **2D** from above. Either way the whole table always fits the window without distorting.
 The front end is **TypeScript + React** with the **planck.js** 2D physics engine (a Box2D port).
 A small **Go** server serves the game and keeps a shared high-score list.
 
 ![Table selection menu](docs/menu.png)
 
-![Playing Crystal Cavern](docs/gameplay.png)
+| 3D – realistic | 3D – arcade |
+| --- | --- |
+| ![Dragon's Keep in the realistic 3D style](docs/3d-realistic.png) | ![Arcane Carnival in the arcade 3D style](docs/3d-arcade.png) |
+
+![Arcane Carnival in the 2D view](docs/gameplay.png)
 
 ## Features
 
+- **3D view with a fixed camera:**
+  - **Realistic** style: wood cabinet, chrome rails, a reflective chrome ball and soft shadows.
+  - **Arcade** style: black cabinet, neon edges and a bloom glow.
+  - Ramps rise above the playfield, drop targets sink, bumper skirts snap, spinners turn and the dragon patrols.
+  - Press **V** (or the 2D/3D button) to switch to the classic **2D** top-down view at any time; the game carries on unaffected.
 - **Physics:** gravity (table slope), momentum, bouncing, friction and rolling resistance.
   The flippers are driven by angular velocity, so a moving flipper really hits the ball.
   Balls use continuous collision detection (bullet mode, 240 Hz fixed time step), so fast balls cannot pass through walls or flippers.
@@ -24,7 +35,8 @@ A small **Go** server serves the game and keeps a shared high-score list.
 - **Rules:** a configurable number of balls (3 by default), end-of-ball bonus with a multiplier, a target bank bonus, multiball with jackpots, ball save, extra ball, tilt, and a game-over screen.
 - **Background music:** a synthesized soundtrack that plays in a different key on each table, pauses with the game and speeds up during multiball. It has its own on/off button and volume.
 - **Feedback:** synthesized sound effects (no audio files), flashing lamps and inserts, a dot-matrix-style score display, floating score pop-ups, particles, and bumper and slingshot animations.
-- **High scores:** saved on this device (localStorage) and on the server.
+- **1–4 players** taking alternating turns, like a real machine: each player has their own score, balls, extra balls and table progress (lit lanes, dropped targets, locks…), and the game-over screen names the winner.
+- **High scores:** saved on this device (localStorage) and on the server. Every player who makes the list enters a name.
 - **Settings:** six difficulty levels, rules and scoring, balls per game, multiball, bonuses, game-over (tilt) conditions, key remapping, and sound.
 - **Pause** freezes everything. Resuming never causes a physics jump.
 - Works with a keyboard, mouse or touch screen. Tested in Chrome; built to run in current Chrome and Safari.
@@ -73,7 +85,7 @@ The binary is self-contained, so you can copy it to another machine and run it t
 
 ## How to play
 
-1. Pick a table and a difficulty on the start screen, then press **Start** (Enter).
+1. Pick a table, the number of players and a difficulty on the start screen, then press **Start** (Enter).
 2. Hold **Space** to pull back the plunger. The meter next to the shooter lane shows the strength. Release to launch.
 3. Use the flippers to keep the ball in play and aim at the targets.
 4. When the last ball drains the game is over. Beat a high score to enter your name.
@@ -90,6 +102,7 @@ The binary is self-contained, so you can copy it to another machine and run it t
 | Pause / resume  | P, Esc                   | Pause button in the top bar                           |
 | Mute all sound  | M                        | Speaker button in the top bar                         |
 | Music on / off  | N                        | Music-note button in the top bar                      |
+| 2D / 3D view    | V                        | 2D/3D button in the top bar                           |
 
 Every action can have two keys, and you can change them in **Settings → Controls**: click a slot, then press the new key.
 On touch devices, a **◀ FLIP / LAUNCH / FLIP ▶** bar appears under the table.
@@ -123,6 +136,7 @@ The game pauses automatically when the window loses focus.
 - **Tilt:** nudging moves the ball, but too much nudging gives two warnings, then TILT. On tilt the flippers go dead and the bonus is lost. Depending on the settings, the tilt either costs the ball or ends the game.
 - **Extra ball:** optional, awarded at a score threshold you choose.
 - Each drained ball is counted exactly once. The game ends after the last ball (3 by default) drains.
+- **Multi-player:** players take turns, one ball each: P1 ball 1, P2 ball 1, P1 ball 2, and so on. An extra ball is played straight away by the same player. A tilt with the "end game" penalty only ends that player's game. Each player's table progress (lit lanes, dropped targets, stand-ups, locks, toy damage) is saved at the end of their turn and restored at the start of their next one.
 
 ### Difficulty levels
 
@@ -153,7 +167,8 @@ A steeper slope means more gravity and faster play. Shorter flippers leave a wid
 
 Open **Settings** (gear icon) from the menu or while paused.
 
-- **Gameplay:** table, difficulty, balls per game (1–9), ball save, plunger power, touch hints.
+- **Display:** 3D (fixed camera) or 2D (top-down), and the 3D style (realistic or arcade).
+- **Gameplay:** table, difficulty, players (1–4), balls per game (1–9), ball save, plunger power, touch hints.
 - **Rules & scoring:** multiball on/off, number of balls (2–4), shots needed to start it, end-of-ball bonus, target bank bonus value, maximum bonus multiplier, extra-ball score, tilt penalty (off / lose ball / end game).
 - **Controls:** remap every action, two keys each.
 - **Sound:** mute, sound-effect volume, background music on/off and music volume.
@@ -195,7 +210,9 @@ internal/scores/           High-score store (JSON file, atomic writes) + HTTP AP
 web/static.go              Embeds web/dist into the binary
 web/src/game/engine.ts     Physics world (planck.js) and game rules
 web/src/game/tables.ts     Table layouts + generator for flippers/slings/lanes
-web/src/game/renderer.ts   Canvas renderer (cached static layers, lights, particles)
+web/src/game/renderer.ts   2D canvas renderer (cached static layers, lights, particles)
+web/src/game/renderer3d.ts 3D renderer (three.js, loaded on demand): fixed camera, realistic/arcade styles
+web/src/ui/Logo.tsx        Logotype (SVG); web/public/favicon.svg is the emblem / favicon
 web/src/game/audio.ts      Web Audio synthesized sound effects
 web/src/game/music.ts      Procedural background music (scheduled synth track)
 web/src/game/controller.ts Game loop, keyboard / touch input, pause handling
@@ -222,5 +239,10 @@ Names are cleaned (letters, digits, ` _.-!`, at most 12 characters). Table ids a
 - **Bumpers and slingshots:** they add an impulse on contact, with a little random variation (as on a real machine). The variation also stops the ball from bouncing between the two slingshots forever.
 - **Spinners** are checked geometrically: when a ball crosses the spinner line, the plate's spin rate is set from the ball's speed through it. The spin then slows down until the plate hangs still.
 - **Toys:** the dragon is a kinematic body moved along its patrol path, so hits bounce realistically. The captive ball is a dynamic ball on a prismatic (slide) joint that limits it to its channel. The vortex adds tangential velocity to a ball rolling over it.
+- **3D view:** the physics is always 2D (planck.js); the 3D renderer draws the same simulation.
+  - **Playfield:** the 2D renderer paints the flat parts (art, inserts, light shows, score pop-ups, particles) into an off-screen canvas, which becomes the playfield texture. Lamps and effects therefore look identical in both views.
+  - **Solid parts:** these are three.js meshes positioned from the physics bodies every frame. Ramp balls are lifted to the ramp's height profile.
+  - **Camera:** it sits at the player's position, looking down the 6.5° tilted table. On resize only its distance changes (found by fitting the cabinet's corners into the view), so nothing is cropped or stretched.
+  - **Loading:** three.js is only downloaded the first time the 3D view is used. If WebGL is not available, the game falls back to 2D.
 - **Ramps:** each ramp is a separate collision layer. A ball entering a ramp only collides with the ramp rails until it leaves at the exit, or rolls back out of the entrance.
 - **Safety net:** a ball found outside the cabinet is put back in the shooter lane, and counted. The stress tests require that this never happens.
