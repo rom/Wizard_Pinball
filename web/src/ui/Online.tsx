@@ -163,7 +163,8 @@ export function OnlineDialog({
               ))}
             </div>
             <p className="hint">{mode === 'turns' ? t('on.infoTurns') : t('on.infoSim')}</p>
-            <button className="btn primary" disabled={busy} onClick={create}>
+            {getTable(settings.tableId).tier === 'custom' && <p className="note">{t('on.noCustom')}</p>}
+            <button className="btn primary" disabled={busy || getTable(settings.tableId).tier === 'custom'} onClick={create}>
               {t('on.createBtn')}
             </button>
           </section>

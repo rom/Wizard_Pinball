@@ -384,6 +384,7 @@ export const en = {
   'on.up': 'up',
   'on.yourTurn': 'YOUR TURN!',
   'on.watching': 'Watching {name} – your turn is next after them.',
+  'on.noCustom': 'Custom tables only exist in your browser – pick a built-in table to play online.',
   'on.cannotReach': 'Cannot reach the game server.',
   'on.serverError': 'Server error ({status})',
 

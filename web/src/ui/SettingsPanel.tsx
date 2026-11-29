@@ -4,7 +4,7 @@ import { listGamepads } from '../game/gamepad';
 import { LANGUAGES, fmt, t } from '../i18n';
 import type { Lang } from '../i18n';
 import { songFor } from '../game/songs';
-import { TABLES } from '../game/tables';
+import { allTables } from '../game/customTables';
 import type { Action, Settings, TiltPenalty } from '../game/types';
 import { Modal } from './Modal';
 
@@ -93,7 +93,7 @@ export function SettingsPanel({
           </Field>
           <Field label={t('set.table')}>
             <select value={settings.tableId} onChange={(e) => set('tableId', e.target.value)}>
-              {TABLES.map((t) => (
+              {allTables().map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.name}
                 </option>

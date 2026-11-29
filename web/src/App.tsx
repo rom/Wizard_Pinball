@@ -6,7 +6,9 @@ import { DIFFICULTIES, keyLabel, loadSettings, saveSettings } from './game/setti
 import { songFor } from './game/songs';
 import { recordGame } from './game/stats';
 import type { GameMode } from './game/stats';
-import { TABLES, getTable } from './game/tables';
+import { getTable } from './game/tables';
+import { allTables } from './game/customTables';
+import { TableEditor } from './editor/TableEditor';
 import type { Action, Settings } from './game/types';
 import { Backbox, useHud } from './ui/Backbox';
 import { DailyPanel } from './ui/DailyPanel';
@@ -24,7 +26,7 @@ import { LANGUAGES, fmt, setLang, t, tMaybe } from './i18n';
 import type { Lang, TKey } from './i18n';
 import { messageText } from './i18n/messages';
 
-type ModalKind = 'settings' | 'scores' | 'help' | 'online' | 'stats' | 'daily' | 'tutorial' | null;
+type ModalKind = 'settings' | 'scores' | 'help' | 'online' | 'stats' | 'daily' | 'tutorial' | 'editor' | null;
 
 /** What kind of game is running (for stats, high-score lists and "play again"). */
 interface CurrentGame {
@@ -264,7 +266,7 @@ export default function App() {
             ballsPerGame: f.ballsPerGame,
             mode: game.mode,
             onlineWin,
-            custom: getTable(f.tableId).tier === ('custom' as never),
+            custom: getTable(f.tableId).tier === 'custom',
           }),
         );
       if (game.mode === 'online' && online?.mode === 'turns') {
@@ -421,6 +423,13 @@ export default function App() {
   };
 
   const k = (a: Action) => settings.keys[a].map(keyLabel).join(t('common.or')) || t('common.unbound');
+  // built-in tables plus the ones made in the editor (re-read when the editor closes)
+  const [tablesVersion, setTablesVersion] = useState(0);
+  const tables = useMemo(() => allTables(), [tablesVersion]); // eslint-disable-line react-hooks/exhaustive-deps
+  // a custom table that was deleted falls back to the first table
+  useEffect(() => {
+    if (!tables.some((tb) => tb.id === settings.tableId)) updateSettings({ ...settings, tableId: tables[0].id });
+  }, [tables, settings, updateSettings]);
   const tagline = (id: string, fallback: string) => tMaybe(`tagline.${id}`) ?? fallback;
 
   const touchBtn = (a: Action) => ({
@@ -633,7 +642,7 @@ export default function App() {
             </h1>
             <p className="menu-sub">{t('menu.choose')}</p>
             <div className="table-cards">
-              {TABLES.map((tb) => (
+              {tables.map((tb) => (
                 <button
                   key={tb.id}
                   className={`table-card ${tb.id === settings.tableId ? 'selected' : ''}`}
@@ -643,7 +652,7 @@ export default function App() {
                 >
                   <TablePreview layout={tb} settings={settings} height={compact || landscapePhone ? 120 : 150} />
                   {tb.tier === 'premium' && <span className="card-badge">{t('menu.premium')}</span>}
-                  {tb.tier === ('custom' as never) && <span className="card-badge custom">{t('menu.custom')}</span>}
+                  {tb.tier === 'custom' && <span className="card-badge custom">{t('menu.custom')}</span>}
                   <span className="card-name">{tb.name}</span>
                   <span className="card-tag">{tagline(tb.id, tb.tagline)}</span>
                   <span className="card-tune">♪ {songFor(tb.id).title}</span>
@@ -690,6 +699,9 @@ export default function App() {
               <button className="btn" onClick={() => setModal('online')}>
                 {t('menu.online')}
               </button>
+              <button className="btn" onClick={() => setModal('editor')}>
+                🛠️ {t('menu.editor')}
+              </button>
               <button className="btn" onClick={() => setModal('stats')}>
                 {t('menu.stats')}
               </button>
@@ -733,6 +745,25 @@ export default function App() {
         <SettingsPanel settings={settings} onChange={updateSettings} onClose={() => setModal(null)} inGame={inGame} viewError={viewError} onShowTutorial={() => setModal('tutorial')} />
       )}
       {modal === 'tutorial' && <Tutorial settings={settings} touch={coarse} onClose={() => setModal(null)} />}
+      {modal === 'editor' && (
+        <TableEditor
+          settings={settings}
+          initialTableId={settings.tableId}
+          onClose={() => {
+            setModal(null);
+            setTablesVersion((v) => v + 1);
+          }}
+          onPlay={(id) => {
+            setTablesVersion((v) => v + 1);
+            const next = { ...settings, tableId: id };
+            setSettings(next);
+            saveSettings(next);
+            controller.applySettings(next);
+            controller.resetTable(); // the layout may have changed under the same id
+            startGame();
+          }}
+        />
+      )}
       {modal === 'stats' && <StatsPanel onClose={() => setModal(null)} />}
       {modal === 'daily' && <DailyPanel settings={settings} onPlay={playDaily} onClose={() => setModal(null)} />}
       {modal === 'online' && (

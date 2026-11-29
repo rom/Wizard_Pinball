@@ -81,6 +81,7 @@ All ten tables, each shown in the 2D top-down view and in 3D. The 3D column alte
 - **Missions and Wizard Mode:** every table has a ladder of six missions (bumper storm, lane sweep, target practice, ramp runner, slay the dragon…) shown in the backbox. Finish them all to start **Wizard Mode**: a 45-second, 3-ball multiball where everything scores ×3.
 - **Daily challenge:** one table, difficulty and twist per day (no ball save, instant multiball, two balls only, marathon…), the same for everyone, with its own leaderboard.
 - **Stats and achievements:** lifetime stats (games, play time, bumpers, ramps, jackpots, missions…) and 22 achievements, saved on the device; unlocks pop up as you play and on the game-over screen.
+- **Table editor:** start from any table or a blank one, drag bumpers, posts, saucers, spinners, stand-ups, toys and upper flippers around, toggle ramps, pick a theme, check the layout with a bot test, then save, play and share it as a code.
 - **How-to-play tutorial:** a short seven-step walkthrough on the first visit, available again from Help and Settings.
 - **Languages:** English and **Swedish (Svenska)**; picked from the browser language and switchable on the main menu or in Settings.
 - **Gamepad and vibration:** play with any standard controller; bumpers, drains, tilts and jackpots rumble the gamepad or vibrate the phone.
@@ -286,6 +287,17 @@ Rooms live in the server's memory and disappear after 30 minutes without activit
 
 The interface, game messages, missions and achievements are available in **English** and **Swedish**. The language follows the browser on the first visit and can be switched on the main menu (top right) or in **Settings → Gameplay**. Numbers are formatted for the language (1,234,567 / 1 234 567). Translations live in `web/src/i18n/` as flat key → text dictionaries; to add a language, copy `sv.ts`, translate it and register it in `i18n/index.ts` (a test checks that every key and `{placeholder}` is present).
 
+### Table editor
+
+**Table editor** on the main menu opens the current table (a built-in table opens as a copy; custom tables are edited in place).
+
+- **Add** pop bumpers, posts, saucers, spinners, stand-up target groups, a vortex, moving toys and upper flippers; choose 3–5 drop targets and 2–5 top lanes, and switch the left, centre and right ramps on or off.
+- **Move** parts by dragging them (mouse or touch) or with the arrow keys (Shift for bigger steps); edit exact values in the **Selected** panel. **Undo / Redo** with Ctrl+Z / Ctrl+Y.
+- **Theme:** name, colours, playfield pattern and ramp signs.
+- **Checks:** the editor flags parts outside the table, in the shooter lane or flipper area, overlapping parts, trap-sized gaps and blocked ramps. **Test layout** lets a bot play the table for a couple of minutes at high speed and marks any spot where a ball got stuck or escaped; errors must be fixed before saving.
+- **Save / Play:** custom tables are stored in this browser, appear on the main menu with a *Custom* badge and keep their own device high scores (they cannot be played online or on the server list, which only knows the built-in tables).
+- **Export / Import:** share a table as a short `WPT1.` code (copied to the clipboard) or as a `.json` file; imports are validated and cleaned.
+
 ### Phones and tablets
 
 The game works on touch screens in both orientations:
@@ -356,6 +368,8 @@ web/src/game/daily.ts      Daily challenge (derived from the UTC date)
 web/src/game/stats.ts      Lifetime stats and achievements (localStorage)
 web/src/game/gamepad.ts    Gamepad mapping and vibration / rumble
 web/src/i18n/              Translations (en.ts, sv.ts) and t() / fmt()
+web/src/editor/            Table editor (model, validation + bot test, undo, its own en/sv strings)
+web/src/game/customTables.ts Custom tables: storage, share codes, import sanitizing
 web/src/ui/                React UI: backbox, menus, settings, high scores, stats, daily challenge, tutorial
 web/src/game/__tests__/    Headless simulation tests
 ```

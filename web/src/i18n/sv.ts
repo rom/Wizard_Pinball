@@ -374,6 +374,7 @@ export const sv: Dict = {
   'on.up': 'spelar',
   'on.yourTurn': 'DIN TUR!',
   'on.watching': 'Du tittar på {name} – det är din tur efter dem.',
+  'on.noCustom': 'Egna bord finns bara i din webbläsare – välj ett inbyggt bord för att spela online.',
   'on.cannotReach': 'Kan inte nå spelservern.',
   'on.serverError': 'Serverfel ({status})',
 

@@ -3,7 +3,7 @@ import { fetchGlobal, localScores } from '../game/highscores';
 import type { ScoreEntry } from '../game/highscores';
 import { DIFFICULTIES } from '../game/settings';
 import { fmt, t } from '../i18n';
-import { TABLES } from '../game/tables';
+import { allTables } from '../game/customTables';
 import type { Difficulty } from '../game/types';
 import { Modal } from './Modal';
 
@@ -44,7 +44,7 @@ export function HighScores({ tableId, difficulty, onClose }: { tableId: string; 
   return (
     <Modal title={t('hs.title')} onClose={onClose} wide>
       <div className="tabs" role="tablist">
-        {TABLES.map((t) => (
+        {allTables().map((t) => (
           <button key={t.id} role="tab" aria-selected={t.id === table} className={t.id === table ? 'active' : ''} onClick={() => setTable(t.id)}>
             {t.name}
           </button>

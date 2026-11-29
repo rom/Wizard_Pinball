@@ -428,7 +428,8 @@ export class GameController {
     this.engine.turnBased = false;
     this.engine.startGame(players);
     const s = this.engine.settings;
-    this.sessionId = startSession(opts.scoreTable ?? s.tableId, s.difficulty, this.engine.playerCount);
+    // custom tables only exist in this browser, so they get no server high scores
+    this.sessionId = getTable(s.tableId).tier === 'custom' ? Promise.resolve(null) : startSession(opts.scoreTable ?? s.tableId, s.difficulty, this.engine.playerCount);
     this.sound.playMusic(true);
     this.musicOn = true;
     this.lastTs = null;
