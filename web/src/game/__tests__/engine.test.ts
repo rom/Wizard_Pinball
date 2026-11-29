@@ -4,7 +4,7 @@ import type { Ball, SoundName } from '../engine';
 import { BALL_R, DRAIN_Y, OUTER_RIGHT, PF_LEFT, PF_RIGHT, TABLE_H, archY } from '../geometry';
 import { DEFAULT_SETTINGS, DIFFICULTIES } from '../settings';
 import { TABLES } from '../tables';
-import type { Settings } from '../types';
+import type { CaptiveToyDef, Settings } from '../types';
 import { Vec2 } from 'planck';
 
 function makeEngine(over: Partial<Settings> = {}, tableIdx = 0, seed = 1) {
@@ -400,4 +400,138 @@ describe('stress: ball stays on the table', () => {
       });
     }
   }
+});
+
+describe('new playfield features', () => {
+  const idx = (id: string) => TABLES.findIndex((t) => t.id === id);
+
+  it("Dragon's Keep has four independently driven flippers", () => {
+    const { e } = makeEngine({}, idx('dragons-keep'));
+    e.startGame();
+    expect(e.flippers).toHaveLength(4);
+    e.setFlipper('left', true);
+    steps(e, 0.1);
+    for (const f of e.flippers) {
+      if (f.geom.side === 'left') expect(f.body.getAngle()).toBeCloseTo(f.geom.upAngle, 3);
+      else expect(f.body.getAngle()).toBeCloseTo(f.geom.restAngle, 3);
+    }
+  });
+
+  it('stand-up targets light, score and complete as a group', () => {
+    const { e } = makeEngine({}, idx('dragons-keep'));
+    e.startGame();
+    steps(e, 0.2);
+    const g = e.standups[0];
+    const n = { x: Math.sin(g.angle), y: Math.cos(g.angle) };
+    g.targets.forEach((t, i) => {
+      place(e.balls[0], t.x + n.x * 1.3, t.y + n.y * 1.3, -n.x * 40, -n.y * 40);
+      steps(e, 0.1);
+      expect(e.standupLit[0][i] || e.snapshot().standupsLit.split('|')[0] === '000').toBe(true);
+    });
+    expect(e.score).toBeGreaterThanOrEqual(3 * BASE_POINTS.standup + BASE_POINTS.standupGroup);
+    steps(e, 1.2);
+    expect(e.standupLit[0].every((l) => !l)).toBe(true); // group resets
+  });
+
+  it('a ball rolling through a spinner spins it and scores per revolution', () => {
+    const { e } = makeEngine({}, idx('clockwork-observatory'));
+    e.startGame();
+    steps(e, 0.2);
+    const sp = e.spinners[0];
+    place(e.balls[0], sp.def.x, sp.def.y + 1.5, 0, -70);
+    steps(e, 2.5);
+    expect(sp.revs).toBeGreaterThan(3);
+    expect(e.score).toBeGreaterThanOrEqual(sp.revs * BASE_POINTS.spinner);
+    // with no new pass it slows down and settles hanging straight down
+    for (const b of e.balls) b.body.setPosition(Vec2(9.6, 20));
+    sp.w = 20;
+    steps(e, 4);
+    expect(sp.w).toBe(0);
+    expect(Math.abs(Math.sin(sp.angle))).toBeLessThan(1e-9);
+  });
+
+  it('the captive ball is knocked up its channel and scores', () => {
+    const { e } = makeEngine({}, idx('clockwork-observatory'));
+    e.startGame();
+    steps(e, 0.2);
+    const toy = e.toys.find((t) => t.def.kind === 'captive')!;
+    const d = toy.def as CaptiveToyDef;
+    place(e.balls[0], d.x, d.y + 2.2, 0, -150);
+    steps(e, 1.2);
+    expect(e.captiveHits).toBe(1);
+    expect(e.score).toBeGreaterThanOrEqual(BASE_POINTS.captive);
+    // captive ball returns to rest and never leaves its channel
+    steps(e, 2);
+    const p = toy.body!.getPosition();
+    expect(Math.abs(p.x - d.x)).toBeLessThan(0.05);
+    expect(p.y).toBeGreaterThan(d.y - d.travel - 0.1);
+    expect(p.y).toBeLessThan(d.y + 0.1);
+  });
+
+  it('the vortex disc pushes the ball sideways and scores on entry', () => {
+    const { e } = makeEngine({}, idx('clockwork-observatory'));
+    e.startGame();
+    steps(e, 0.2);
+    const d = e.toys.find((t) => t.def.kind === 'vortex')!.def;
+    place(e.balls[0], d.x, d.y - 2.2, 0, 8);
+    steps(e, 0.35);
+    expect(e.score).toBeGreaterThanOrEqual(BASE_POINTS.vortex);
+    expect(Math.abs(e.balls[0].body.getLinearVelocity().x)).toBeGreaterThan(1);
+  });
+
+  it('the bash toy patrols, takes hits and is defeated', () => {
+    const { e } = makeEngine({}, idx('dragons-keep'));
+    e.startGame();
+    steps(e, 0.2);
+    const toy = e.toys.find((t) => t.def.kind === 'bash')!;
+    const x0 = toy.body!.getPosition().x;
+    steps(e, 0.5);
+    expect(Math.abs(toy.body!.getPosition().x - x0)).toBeGreaterThan(0.3);
+    const need = (toy.def as { hitsToDefeat: number }).hitsToDefeat;
+    for (let i = 0; i < need; i++) {
+      const p = toy.body!.getPosition();
+      place(e.balls[0], p.x, p.y + 2.2, 0, -45);
+      steps(e, 0.4);
+    }
+    expect(e.toysDefeated).toBe(1);
+    expect(e.score).toBeGreaterThanOrEqual(need * BASE_POINTS.toyHit + BASE_POINTS.toyDefeat);
+  });
+
+  it('ball lock: qualifying shots light the lock, locked balls start multiball', () => {
+    const { e } = makeEngine({ multiballBalls: 3 }, idx('arcane-carnival'));
+    e.startGame();
+    steps(e, 0.2);
+    launch(e, 0.8);
+    steps(e, 1.5);
+    const saucer = e.layout.saucers[e.layout.lock!.saucer];
+    const g = e.standups[0];
+    const n = { x: Math.sin(g.angle), y: Math.cos(g.angle) };
+    for (let lock = 1; lock <= 2; lock++) {
+      // complete a stand-up group to light the lock
+      const ball = e.balls.find((b) => !b.inShooter) ?? e.balls[0];
+      for (const t of g.targets) {
+        place(ball, t.x + n.x * 1.3, t.y + n.y * 1.3, -n.x * 40, -n.y * 40);
+        steps(e, 0.1);
+      }
+      expect(e.lockLit).toBe(true);
+      steps(e, 1.2); // group resets
+      place(ball, saucer.x, saucer.y - 0.3, 0, 5);
+      steps(e, 0.2);
+      expect(e.lockLit).toBe(false);
+      if (lock === 1) {
+        expect(e.locks).toBe(1);
+        expect(e.multiballActive).toBe(false);
+        // a replacement ball is served and launched
+        steps(e, 3);
+        expect(e.balls.some((b) => !b.inShooter)).toBe(true);
+      }
+    }
+    expect(e.multiballActive).toBe(true);
+    let maxOnTable = 0;
+    for (let i = 0; i < 240 * 6; i++) {
+      e.stepOnce();
+      maxOnTable = Math.max(maxOnTable, e.balls.length);
+    }
+    expect(maxOnTable).toBe(3);
+  });
 });

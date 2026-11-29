@@ -3,7 +3,7 @@ import { PinballEngine } from './engine';
 import type { HudSnapshot } from './engine';
 import { PF_RIGHT, TABLE_H, TABLE_W } from './geometry';
 import { Renderer } from './renderer';
-import { getTable } from './tables';
+import { TABLES, getTable } from './tables';
 import type { Action, Settings } from './types';
 
 type Listener = () => void;
@@ -29,16 +29,24 @@ export class GameController {
   onGameOver: ((score: number) => void) | null = null;
   onUserPause: (() => void) | null = null;
   onStartRequest: (() => void) | null = null;
+  /** Called when the controller itself changes a setting (mute / music keys). */
+  onSettingsChanged: ((s: Settings) => void) | null = null;
+  private musicOn = false;
 
   constructor(settings: Settings) {
     this.settings = settings;
     this.sound.setMuted(settings.muted);
     this.sound.setVolume(settings.volume);
+    this.sound.setMusic(settings.musicEnabled, settings.musicVolume);
     this.engine = this.createEngine();
     this.hud = this.engine.snapshot();
   }
 
   private createEngine(): PinballEngine {
+    // every table plays the soundtrack in its own key
+    const keys = [0, -2, 3, -5, 2, -3, 5];
+    const idx = Math.max(0, TABLES.findIndex((t) => t.id === this.settings.tableId));
+    this.sound.setMusicKey(keys[idx % keys.length]);
     return new PinballEngine(getTable(this.settings.tableId), this.settings, {
       sound: (n, v) => this.sound.play(n, v),
       gameOver: (score) => this.onGameOver?.(score),
@@ -83,9 +91,22 @@ export class GameController {
     const dt = this.lastTs === null ? 0 : Math.min(0.05, (ts - this.lastTs) / 1000);
     this.lastTs = ts;
     this.engine.update(dt);
+    this.updateMusic();
     this.renderer?.draw();
     this.publish();
   };
+
+  /** Music plays during a game, pauses with the game and gets more intense in multiball. */
+  private updateMusic(): void {
+    const e = this.engine;
+    const want = (e.phase === 'playing' || e.phase === 'bonus') && !e.paused;
+    if (want !== this.musicOn) {
+      this.musicOn = want;
+      if (want) this.sound.playMusic();
+      else this.sound.stopMusic();
+    }
+    if (want) this.sound.setMusicIntensity(e.multiballActive ? 2 : e.phase === 'bonus' || e.tilted ? 0 : 1);
+  }
 
   // ------------------------------------------------------------- HUD store
   subscribe = (l: Listener) => {
@@ -115,6 +136,8 @@ export class GameController {
     this.sound.unlock();
     this.held.clear();
     this.engine.startGame();
+    this.sound.playMusic(true);
+    this.musicOn = true;
     this.lastTs = null;
     this.publish();
   }
@@ -137,6 +160,15 @@ export class GameController {
     this.engine.settings.muted = m;
     this.sound.unlock();
     this.sound.setMuted(m);
+    this.onSettingsChanged?.(this.settings);
+  }
+
+  setMusicEnabled(on: boolean): void {
+    this.settings = { ...this.settings, musicEnabled: on };
+    this.engine.settings.musicEnabled = on;
+    this.sound.unlock();
+    this.sound.setMusic(on, this.settings.musicVolume);
+    this.onSettingsChanged?.(this.settings);
   }
 
   /** Apply new settings. Table or difficulty changes rebuild the table (and end any game). */
@@ -145,6 +177,7 @@ export class GameController {
     this.settings = next;
     this.sound.setMuted(next.muted);
     this.sound.setVolume(next.volume);
+    this.sound.setMusic(next.musicEnabled, next.musicVolume);
     if (rebuild) {
       this.resetTable();
     } else {
@@ -214,6 +247,9 @@ export class GameController {
         break;
       case 'mute':
         if (edge) this.setMuted(!this.sound.muted);
+        break;
+      case 'music':
+        if (edge) this.setMusicEnabled(!this.settings.musicEnabled);
         break;
     }
   }

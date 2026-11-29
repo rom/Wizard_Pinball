@@ -144,6 +144,8 @@ const LEFT_RAMP: Pt[] = [
   v(2.6, 25.6),
 ];
 
+const LEFT_ORBIT: Pt[] = [v(2.5, 9.6), v(2.5, 16), v(3.2, 18.2)];
+
 const RIGHT_RAMP: Pt[] = LEFT_RAMP.map((p) => mirror(p)).map((p, i) => (i >= 6 ? v(p.x - 0.0, p.y) : p));
 
 // ---------------------------------------------------------------------------
@@ -275,6 +277,130 @@ export const TABLES: TableLayout[] = [
     ],
     upperFlippers: [],
   },
+  {
+    id: 'dragons-keep',
+    name: "Dragon's Keep",
+    tagline: 'Four flippers, a patrolling dragon, spinner orbit and ball-lock multiball.',
+    theme: {
+      fieldTop: '#06261a',
+      fieldBottom: '#020a06',
+      neon: '#3dff8f',
+      accent: '#ffb12e',
+      glow: '#ff3b30',
+      rubber: '#e8ffd9',
+      pattern: 'hex',
+    },
+    lower: { flipperGap: 1.35, outlaneWidth: 1.7, inlaneWidth: 1.4, flipperY: 36, deflectorY: 18.5 },
+    bumpers: [
+      { x: 7.0, y: 10.2, r: 0.9 },
+      { x: 11.0, y: 10.2, r: 0.9 },
+      { x: 9.0, y: 13.2, r: 0.9 },
+    ],
+    targetBank: { targets: [v(7.7, 20.6), v(9.0, 20.6), v(10.3, 20.6)], angle: 0 },
+    topLanes: { xs: [6.6, 8.8, 11.0], y: 3.0, length: 2.2 },
+    ramps: [{ path: RIGHT_RAMP, width: 1.6, label: 'DRAGON' }],
+    saucers: [{ x: 4.6, y: 15.2, ejectAngle: 0.9, ejectSpeed: 26 }],
+    lock: { saucer: 0 },
+    walls: [{ points: LEFT_ORBIT, thickness: 0.3 }],
+    posts: [],
+    upperFlippers: [
+      { x: 2.45, y: 22.35, side: 'left', length: 2.4 },
+      { x: 13.6, y: 22.9, side: 'right', length: 2.2 },
+    ],
+    standups: [
+      { targets: [v(12.7, 12.4), v(12.7, 13.8), v(12.7, 15.2)], angle: -Math.PI / 2, label: 'FIRE' },
+      { targets: [v(6.6, 6.7), v(8.8, 7.35), v(11.0, 8.0)], angle: 0.29, label: 'GOLD' },
+    ],
+    spinners: [{ x: 1.37, y: 12.6, angle: 0, width: 1.95 }],
+    toys: [{ kind: 'bash', x: 9.0, y: 17.0, axis: 0, range: 2.0, period: 4.5, hitsToDefeat: 5, name: 'DRAGON' }],
+  },
+  {
+    id: 'clockwork-observatory',
+    name: 'Clockwork Observatory',
+    tagline: 'Captive ball, twin spinners, a vortex disc and nine stand-up targets.',
+    theme: {
+      fieldTop: '#2a1e08',
+      fieldBottom: '#0b0703',
+      neon: '#ffc96b',
+      accent: '#4ff0e0',
+      glow: '#ff8f3a',
+      rubber: '#fff1d6',
+      pattern: 'gears',
+    },
+    lower: { flipperGap: 1.4, outlaneWidth: 1.75, inlaneWidth: 1.42, flipperY: 36, deflectorY: 18.5 },
+    bumpers: [
+      { x: 8.0, y: 9.6, r: 0.9 },
+      { x: 11.6, y: 9.6, r: 0.9 },
+      { x: 9.8, y: 12.6, r: 0.9 },
+    ],
+    targetBank: { targets: [v(8.5, 19.4), v(9.8, 19.4), v(11.1, 19.4)], angle: 0 },
+    topLanes: { xs: [7.6, 9.8, 12.0], y: 3.0, length: 2.2 },
+    ramps: [],
+    saucers: [],
+    walls: [
+      { points: LEFT_ORBIT, thickness: 0.3 },
+      // right orbit wall doubles as the right side of the captive-ball channel
+      { points: [v(16.9, 9.6), v(16.9, 18.4)], thickness: 0.3 },
+      { points: [v(15.52, 17.6), v(15.52, 11.4), v(16.9, 10.6)], thickness: 0.3 },
+    ],
+    posts: [],
+    upperFlippers: [{ x: 2.45, y: 22.35, side: 'left', length: 2.4 }],
+    standups: [
+      { targets: [v(4.4, 15.8), v(5.5, 16.4), v(6.6, 17.0)], angle: 0.5, label: 'SUN' },
+      { targets: [v(11.6, 17.8), v(12.7, 17.2), v(13.8, 16.6)], angle: -0.5, label: 'MOON' },
+      { targets: [v(7.6, 7.3), v(9.8, 6.65), v(12.0, 6.0)], angle: -0.29, label: 'STAR' },
+    ],
+    spinners: [
+      { x: 1.37, y: 12.6, angle: 0, width: 1.95 },
+      { x: 17.92, y: 13.0, angle: 0, width: 1.85 },
+    ],
+    toys: [
+      { kind: 'captive', x: 16.21, y: 17.0, travel: 5.3 },
+      { kind: 'vortex', x: 5.4, y: 12.0, r: 1.5, strength: 45 },
+    ],
+  },
+  {
+    id: 'arcane-carnival',
+    name: 'Arcane Carnival',
+    tagline: 'Two ramps with spinners, four flippers, six stand-ups and ball-lock multiball.',
+    theme: {
+      fieldTop: '#14063a',
+      fieldBottom: '#05010f',
+      neon: '#ff3df2',
+      accent: '#3dd9ff',
+      glow: '#ffe03d',
+      rubber: '#f3e1ff',
+      pattern: 'stars',
+    },
+    lower: { flipperGap: 1.4, outlaneWidth: 1.7, inlaneWidth: 1.4, flipperY: 36, deflectorY: 18.5 },
+    bumpers: [
+      { x: 7.6, y: 9.2, r: 0.85 },
+      { x: 11.6, y: 9.2, r: 0.85 },
+      { x: 9.6, y: 11.9, r: 0.85 },
+    ],
+    targetBank: { targets: [v(8.3, 20.4), v(9.6, 20.4), v(10.9, 20.4)], angle: 0 },
+    topLanes: { xs: [7.4, 9.6, 11.8], y: 3.0, length: 2.2 },
+    ramps: [
+      { path: LEFT_RAMP, width: 1.6, label: 'MAGIC' },
+      { path: RIGHT_RAMP, width: 1.6, label: 'CARNIVAL' },
+    ],
+    saucers: [{ x: 9.6, y: 15.6, ejectAngle: Math.PI / 2, ejectSpeed: 22 }],
+    lock: { saucer: 0 },
+    walls: [],
+    posts: [],
+    upperFlippers: [
+      { x: 6.0, y: 23.6, side: 'left', length: 2.1 },
+      { x: 13.2, y: 23.6, side: 'right', length: 2.1 },
+    ],
+    standups: [
+      { targets: [v(6.4, 13.4), v(6.4, 14.8), v(6.4, 16.2)], angle: Math.PI / 2, label: 'HEX' },
+      { targets: [v(12.8, 13.4), v(12.8, 14.8), v(12.8, 16.2)], angle: -Math.PI / 2, label: 'ORB' },
+    ],
+    spinners: [
+      { x: 4.7, y: 19.7, angle: 0, width: 1.5 },
+      { x: 14.5, y: 19.7, angle: 0, width: 1.5 },
+    ],
+  },
 ];
 
 /** Vertical guide segments separating the top rollover lanes. */
@@ -291,10 +417,13 @@ export function getTable(id: string): TableLayout {
   return TABLES.find((t) => t.id === id) ?? TABLES[0];
 }
 
+/** Geometry for a stand-up target. */
+export function standupCorners(c: Pt, angle: number): Pt[] {
+  return targetCorners(c, angle, 0.45, 0.16);
+}
+
 /** Geometry for the drop targets of a bank. */
-export function targetCorners(c: Pt, angle: number): Pt[] {
-  const hw = 0.62;
-  const hh = 0.2;
+export function targetCorners(c: Pt, angle: number, hw = 0.62, hh = 0.2): Pt[] {
   const cs = Math.cos(angle);
   const sn = Math.sin(angle);
   return [v(-hw, -hh), v(hw, -hh), v(hw, hh), v(-hw, hh)].map((p) => v(c.x + p.x * cs - p.y * sn, c.y + p.x * sn + p.y * cs));

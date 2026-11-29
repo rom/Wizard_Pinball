@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { GameController } from '../game/controller';
 import { keyLabel } from '../game/settings';
-import type { Settings } from '../game/types';
+import type { BashToyDef, Settings, TableLayout } from '../game/types';
 
 export function useHud(c: GameController) {
   return useSyncExternalStore(c.subscribe, c.getHud, c.getHud);
@@ -17,15 +17,19 @@ export function Backbox({
   tableName,
   best,
   compact,
-  hasRamps,
+  table,
 }: {
   controller: GameController;
   settings: Settings;
   tableName: string;
   best: number;
   compact: boolean;
-  hasRamps: boolean;
+  table: TableLayout;
 }) {
+  const hasRamps = table.ramps.length > 0;
+  const standupGroups = table.standups ?? [];
+  const toys = table.toys ?? [];
+  const bash = toys.find((t): t is BashToyDef => t.kind === 'bash');
   const hud = useHud(controller);
   const playing = hud.phase === 'playing' || hud.phase === 'bonus';
   const k = (a: keyof Settings['keys']) => settings.keys[a].map(keyLabel).join(' / ') || '—';
@@ -91,8 +95,40 @@ export function Backbox({
               <i key={i} className={c === '1' ? 'on' : ''} />
             ))}
           </span>
+          {standupGroups.map((g, gi) => (
+            <Dots key={gi} label={g.label ?? `Stand-ups ${gi + 1}`} bits={hud.standupsLit.split('|')[gi] ?? ''} kind="s" />
+          ))}
           <span>Banks cleared</span>
           <span className="val">{hud.bankCompletions}</span>
+          {(table.spinners?.length ?? 0) > 0 && (
+            <>
+              <span>Spins</span>
+              <span className="val">{hud.spinnerRevs}</span>
+            </>
+          )}
+          {bash && (
+            <>
+              <span>{bash.name} hits</span>
+              <span className="val">
+                {hud.toyHits} · ✕{hud.toysDefeated}
+              </span>
+            </>
+          )}
+          {toys.some((t) => t.kind === 'captive') && (
+            <>
+              <span>Captive ball</span>
+              <span className="val">{hud.captiveHits}</span>
+            </>
+          )}
+          {hud.hasLock && (
+            <>
+              <span>Ball lock</span>
+              <span className="val">
+                {hud.lockLit ? 'LIT · ' : ''}
+                {hud.locks}/{hud.locksNeeded}
+              </span>
+            </>
+          )}
           {hasRamps && (
             <>
               <span>Ramp shots</span>
@@ -131,6 +167,19 @@ export function Backbox({
         </dl>
       )}
     </aside>
+  );
+}
+
+function Dots({ label, bits, kind }: { label: string; bits: string; kind: string }) {
+  return (
+    <>
+      <span>{label}</span>
+      <span className={`dots ${kind}`}>
+        {bits.split('').map((c, i) => (
+          <i key={i} className={c === '1' ? 'on' : ''} />
+        ))}
+      </span>
+    </>
   );
 }
 

@@ -160,6 +160,9 @@ export function SettingsPanel({
               <li>Top lane 2,500 · all lanes 10,000 + bonus multiplier</li>
               <li>Return lane 1,000 · Outlane 5,000 · Ramp 15,000 (combo ×2)</li>
               <li>Saucer 7,500 · Jackpot (multiball ramps/saucers) 100,000</li>
+              <li>Stand-up target 1,500 · complete a group 20,000</li>
+              <li>Spinner 100 per spin · Captive ball 10,000 · Vortex 500</li>
+              <li>Moving toy 2,500 per hit, 50,000 when defeated · Ball lock 15,000</li>
               <li>Everything scores ×2 during multiball</li>
             </ul>
           </div>
@@ -210,9 +213,16 @@ export function SettingsPanel({
           <Field label="Mute">
             <Toggle value={settings.muted} onChange={(v) => set('muted', v)} />
           </Field>
-          <Field label={`Volume: ${Math.round(settings.volume * 100)}%`}>
+          <Field label={`Sound effects volume: ${Math.round(settings.volume * 100)}%`}>
             <input type="range" min={0} max={1} step={0.05} value={settings.volume} onChange={(e) => set('volume', +e.target.value)} />
           </Field>
+          <Field label="Background music">
+            <Toggle value={settings.musicEnabled} onChange={(v) => set('musicEnabled', v)} />
+          </Field>
+          <Field label={`Music volume: ${Math.round(settings.musicVolume * 100)}%`}>
+            <input type="range" min={0} max={1} step={0.05} value={settings.musicVolume} disabled={!settings.musicEnabled} onChange={(e) => set('musicVolume', +e.target.value)} />
+          </Field>
+          <p className="hint">The soundtrack is synthesized live, plays in a different key on each table and speeds up during multiball.</p>
         </div>
       )}
 
