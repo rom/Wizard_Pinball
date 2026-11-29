@@ -15,7 +15,13 @@ export function GameOver({
   onPlayAgain,
   onMenu,
   onNewHighScore,
+  session,
+  extra,
 }: {
+  /** Server game session (see highscores.startSession). */
+  session: Promise<string | null>;
+  /** Extra content (online match results). */
+  extra?: React.ReactNode;
   scores: number[];
   tableId: string;
   difficulty: Difficulty;
@@ -31,6 +37,7 @@ export function GameOver({
   /** Players already offered name entry (saved or skipped). */
   const [done, setDone] = useState<number[]>([]);
   const [name, setName] = useState('');
+  const [serverNote, setServerNote] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const announced = useRef(false);
 
@@ -65,9 +72,10 @@ export function GameOver({
     setLocal(localScores(tableId, difficulty));
     setSaved((sv) => [...sv, entry]);
     setDone((d) => [...d, i]);
-    const res = await submitGlobal(entry);
-    if (res) setGlobal(res.entries);
-  }, [entering, name, multi, scores, tableId, difficulty]);
+    const res = await submitGlobal(entry, await session, i);
+    if (res.ok) setGlobal(res.entries);
+    else setServerNote(res.reason);
+  }, [entering, name, multi, scores, tableId, difficulty, session]);
 
   const best = Math.max(...scores);
   const winners = scores.map((s, i) => (s === best ? i : -1)).filter((i) => i >= 0);
@@ -94,6 +102,7 @@ export function GameOver({
         ) : (
           <div className="final-score">{scores[0].toLocaleString('en-US')}</div>
         )}
+        {extra}
         {entering >= 0 ? (
           <form
             className="name-entry"
@@ -128,6 +137,7 @@ export function GameOver({
             <section>
               <h3>Server</h3>
               <ScoreList entries={global} highlight={highlight} empty="Server unavailable" />
+              {serverNote && <p className="hint">{serverNote}</p>}
             </section>
           </div>
         )}

@@ -1,0 +1,71 @@
+// Package ratelimit is a tiny per-key token bucket limiter (no dependencies).
+package ratelimit
+
+import (
+	"net"
+	"net/http"
+	"sync"
+	"time"
+)
+
+type bucket struct {
+	tokens float64
+	last   time.Time
+}
+
+// Limiter allows `burst` events at once and refills `perMinute` tokens a minute per key.
+type Limiter struct {
+	mu        sync.Mutex
+	perMinute float64
+	burst     float64
+	buckets   map[string]*bucket
+	now       func() time.Time
+}
+
+// New creates a limiter.
+func New(perMinute, burst int) *Limiter {
+	return &Limiter{perMinute: float64(perMinute), burst: float64(burst), buckets: map[string]*bucket{}, now: time.Now}
+}
+
+// Allow reports whether one more event for key is allowed right now.
+func (l *Limiter) Allow(key string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := l.now()
+	b, ok := l.buckets[key]
+	if !ok {
+		b = &bucket{tokens: l.burst, last: now}
+		l.buckets[key] = b
+	}
+	b.tokens += now.Sub(b.last).Minutes() * l.perMinute
+	if b.tokens > l.burst {
+		b.tokens = l.burst
+	}
+	b.last = now
+	if len(l.buckets) > 50_000 {
+		l.gcLocked(now)
+	}
+	if b.tokens < 1 {
+		return false
+	}
+	b.tokens--
+	return true
+}
+
+// gcLocked drops buckets that are full again (idle keys).
+func (l *Limiter) gcLocked(now time.Time) {
+	for k, b := range l.buckets {
+		if b.tokens+now.Sub(b.last).Minutes()*l.perMinute >= l.burst {
+			delete(l.buckets, k)
+		}
+	}
+}
+
+// ClientKey identifies the caller by IP address (the TCP peer; proxies are not trusted).
+func ClientKey(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}

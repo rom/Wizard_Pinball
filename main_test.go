@@ -6,6 +6,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/rom/wizard_pinball/internal/rooms"
 	"github.com/rom/wizard_pinball/internal/scores"
 )
 
@@ -37,11 +38,11 @@ func TestMuxServesStaticAndAPI(t *testing.T) {
 		"index.html":    {Data: []byte("<!doctype html><title>Wizard Pinball</title>")},
 		"assets/app.js": {Data: []byte("console.log(1)")},
 	}
-	mux := newMux(store, static)
+	mux := newMux(scores.NewAPI(store), rooms.NewAPI(rooms.NewHub()), static)
 	for _, tc := range []struct {
 		path string
 		code int
-	}{{"/", 200}, {"/assets/app.js", 200}, {"/api/health", 200}, {"/api/highscores?table=wizards-tower&difficulty=normal", 200}, {"/missing.txt", 404}} {
+	}{{"/", 200}, {"/assets/app.js", 200}, {"/api/health", 200}, {"/api/highscores?table=wizards-tower&difficulty=normal", 200}, {"/api/rooms/ABCDE", 404}, {"/missing.txt", 404}} {
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tc.path, nil))
 		if rec.Code != tc.code {

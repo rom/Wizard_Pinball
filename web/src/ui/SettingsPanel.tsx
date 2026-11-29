@@ -4,7 +4,7 @@ import { TABLES } from '../game/tables';
 import type { Action, Settings, TiltPenalty } from '../game/types';
 import { Modal } from './Modal';
 
-type Tab = 'game' | 'display' | 'rules' | 'controls' | 'audio';
+type Tab = 'game' | 'display' | 'rules' | 'controls' | 'audio' | 'access';
 
 export function SettingsPanel({
   settings,
@@ -57,6 +57,7 @@ export function SettingsPanel({
             ['rules', 'Rules & scoring'],
             ['controls', 'Controls'],
             ['audio', 'Sound'],
+            ['access', 'Accessibility'],
           ] as [Tab, string][]
         ).map(([id, label]) => (
           <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'active' : ''} onClick={() => setTab(id)}>
@@ -152,6 +153,29 @@ export function SettingsPanel({
                 </button>
               ))}
             </div>
+          </Field>
+          <Field label="3D quality">
+            <div className="seg">
+              {(
+                [
+                  ['auto', 'Auto'],
+                  ['low', 'Low'],
+                  ['medium', 'Medium'],
+                  ['high', 'High'],
+                ] as const
+              ).map(([v, label]) => (
+                <button key={v} className={settings.quality3d === v ? 'active' : ''} disabled={settings.view !== '3d'} onClick={() => set('quality3d', v)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          </Field>
+          <p className="hint">
+            Low: no shadows or glow, lower resolution. Medium: soft shadows, lighter glow. High: full shadows, sharpest playfield. Auto starts high and steps down if the
+            frame rate stays under 45 FPS during play; the level it settles on is remembered.
+          </p>
+          <Field label="Show FPS counter">
+            <Toggle value={settings.showFps} onChange={(v) => set('showFps', v)} />
           </Field>
           <p className="hint">
             Realistic: wood cabinet, chrome rails, reflective ball and soft shadows. Arcade: black cabinet with neon edges and a bloom glow. The 3D camera stays fixed at
@@ -255,6 +279,31 @@ export function SettingsPanel({
             Reset keys to defaults
           </button>
           <p className="hint">Touch / mouse: tap the left or right half of the table for the flippers, and hold the shooter lane (bottom right) to pull the plunger.</p>
+        </div>
+      )}
+
+      {tab === 'access' && (
+        <div className="form">
+          <Field label="Reduce motion">
+            <Toggle value={settings.reduceMotion} onChange={(v) => set('reduceMotion', v)} />
+          </Field>
+          <p className="hint">No screen or camera shake, no particle bursts and no strobing: blinking lamps and full-screen flashes are shown steadily. Follows your system setting by default.</p>
+          <Field label="High contrast">
+            <Toggle value={settings.highContrast} onChange={(v) => set('highContrast', v)} />
+          </Field>
+          <p className="hint">A bright yellow ring around every ball, stronger outlines and brighter text in the menus and score display.</p>
+          <Field label="Larger text">
+            <Toggle value={settings.largeText} onChange={(v) => set('largeText', v)} />
+          </Field>
+          <Field label="Screen reader announcements">
+            <Toggle value={settings.announce} onChange={(v) => set('announce', v)} />
+          </Field>
+          <p className="hint">Announces new balls, player turns, multiball, jackpots, tilt warnings and the final score through a live region.</p>
+          <Field label="Attract mode">
+            <Toggle value={settings.attractMode} onChange={(v) => set('attractMode', v)} />
+          </Field>
+          <p className="hint">The table plays a silent demo game behind the menu and goes full screen after 20 seconds without input.</p>
+          <p className="hint">All controls can be remapped under Controls, and every screen works with the keyboard alone (Tab, Enter, Esc).</p>
         </div>
       )}
 

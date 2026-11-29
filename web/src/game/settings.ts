@@ -131,6 +131,13 @@ export const DEFAULT_SETTINGS: Settings = {
   volume: 0.7,
   view: '3d',
   style3d: 'realistic',
+  quality3d: 'auto',
+  showFps: false,
+  reduceMotion: false,
+  highContrast: false,
+  largeText: false,
+  announce: true,
+  attractMode: true,
   musicEnabled: true,
   musicVolume: 0.5,
   showTouchHints: true,
@@ -148,10 +155,10 @@ function safeStorage(): Storage | null {
 
 export function loadSettings(): Settings {
   const s = safeStorage();
-  if (!s) return structuredClone(DEFAULT_SETTINGS);
+  if (!s) return sanitizeSettings({});
   try {
     const raw = s.getItem(STORAGE_KEY);
-    if (!raw) return structuredClone(DEFAULT_SETTINGS);
+    if (!raw) return sanitizeSettings({});
     const parsed = JSON.parse(raw) as Partial<Settings>;
     return sanitizeSettings(parsed);
   } catch {
@@ -172,6 +179,17 @@ export function saveSettings(settings: Settings): void {
 function clamp(v: unknown, lo: number, hi: number, dflt: number): number {
   const n = typeof v === 'number' && Number.isFinite(v) ? v : dflt;
   return Math.min(hi, Math.max(lo, n));
+}
+
+const bool = (v: unknown, dflt: boolean) => (typeof v === 'boolean' ? v : dflt);
+
+/** The operating system's "reduce motion" preference (used as the default). */
+export function prefersReducedMotion(): boolean {
+  try {
+    return typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  } catch {
+    return false;
+  }
 }
 
 export function sanitizeSettings(p: Partial<Settings>): Settings {
@@ -203,6 +221,13 @@ export function sanitizeSettings(p: Partial<Settings>): Settings {
     volume: clamp(p.volume, 0, 1, d.volume),
     view: p.view === '2d' || p.view === '3d' ? p.view : d.view,
     style3d: p.style3d === 'arcade' || p.style3d === 'realistic' ? p.style3d : d.style3d,
+    quality3d: (['auto', 'low', 'medium', 'high'] as const).includes(p.quality3d as never) ? (p.quality3d as Settings['quality3d']) : d.quality3d,
+    showFps: bool(p.showFps, d.showFps),
+    reduceMotion: bool(p.reduceMotion, prefersReducedMotion()),
+    highContrast: bool(p.highContrast, d.highContrast),
+    largeText: bool(p.largeText, d.largeText),
+    announce: bool(p.announce, d.announce),
+    attractMode: bool(p.attractMode, d.attractMode),
     musicEnabled: typeof p.musicEnabled === 'boolean' ? p.musicEnabled : d.musicEnabled,
     musicVolume: clamp(p.musicVolume, 0, 1, d.musicVolume),
     showTouchHints: typeof p.showTouchHints === 'boolean' ? p.showTouchHints : d.showTouchHints,

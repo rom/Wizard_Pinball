@@ -102,16 +102,42 @@ export async function fetchGlobal(table: string, difficulty: Difficulty): Promis
   }
 }
 
-export async function submitGlobal(entry: ScoreEntry): Promise<{ rank: number; entries: ScoreEntry[] } | null> {
+/**
+ * Ask the server for a one-time game session when a game starts. High scores are
+ * only accepted with a valid session (see internal/scores/sessions.go).
+ */
+export async function startSession(table: string, difficulty: Difficulty, players: number): Promise<string | null> {
+  try {
+    const r = await fetch('/api/sessions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ table, difficulty, players }),
+    });
+    if (!r.ok) return null;
+    const data = (await r.json()) as { session?: string };
+    return typeof data.session === 'string' ? data.session : null;
+  } catch {
+    return null;
+  }
+}
+
+export type SubmitResult = { ok: true; rank: number; entries: ScoreEntry[] } | { ok: false; reason: string };
+
+export async function submitGlobal(entry: ScoreEntry, session: string | null, player: number): Promise<SubmitResult> {
+  if (!session) return { ok: false, reason: 'No game session from the server (offline?) – saved on this device only.' };
   try {
     const r = await fetch('/api/highscores', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ name: entry.name, score: entry.score, table: entry.table, difficulty: entry.difficulty }),
+      body: JSON.stringify({ name: entry.name, score: entry.score, table: entry.table, difficulty: entry.difficulty, session, player }),
     });
-    if (!r.ok) return null;
-    return (await r.json()) as { rank: number; entries: ScoreEntry[] };
+    if (!r.ok) {
+      const err = (await r.json().catch(() => ({}))) as { error?: string };
+      return { ok: false, reason: err.error ?? `Server refused the score (${r.status}).` };
+    }
+    const data = (await r.json()) as { rank: number; entries: ScoreEntry[] };
+    return { ok: true, rank: data.rank, entries: data.entries };
   } catch {
-    return null;
+    return { ok: false, reason: 'Server unavailable – saved on this device only.' };
   }
 }

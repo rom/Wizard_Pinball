@@ -133,7 +133,7 @@ export class Renderer {
 
     // shake
     const st = t - e.shake.t;
-    const sk = st < 0.18 ? Math.sin(st * 90) * (1 - st / 0.18) : 0;
+    const sk = st < 0.18 && !e.settings.reduceMotion ? Math.sin(st * 90) * (1 - st / 0.18) : 0;
     ctx.setTransform(k, 0, 0, k, e.shake.x * sk * k * 4, e.shake.y * sk * k * 4);
     if (this.floorLayer) ctx.drawImage(this.floorLayer, 0, 0, TABLE_W, TABLE_H);
 
@@ -235,7 +235,8 @@ export class Renderer {
     const e = this.engine;
     const th = e.layout.theme;
     const L = this.lights;
-    const blink = (hz: number) => (Math.sin(t * Math.PI * 2 * hz) > 0 ? 1 : 0.15);
+    // reduce motion: blinking lamps stay steadily lit instead of strobing
+    const blink = (hz: number) => (e.settings.reduceMotion ? 1 : Math.sin(t * Math.PI * 2 * hz) > 0 ? 1 : 0.15);
     // Top lanes
     L.lanes.forEach((p, i) => {
       const on = Math.max(e.lanes[i] ? 1 : 0, this.flash(`lane-${i}`, t, 3), this.flash('lanes', t, 1.5) * blink(6), this.attract(t, i, L.lanes.length));
@@ -786,6 +787,17 @@ export class Renderer {
       ctx.lineWidth = r * 0.12;
       ctx.strokeStyle = hexA(this.engine.layout.theme.neon, 0.55);
       ctx.stroke();
+      // high contrast: a bright ring makes the ball easy to follow
+      if (this.engine.settings.highContrast) {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r + 0.2, 0, Math.PI * 2);
+        ctx.lineWidth = 0.2;
+        ctx.strokeStyle = '#000';
+        ctx.stroke();
+        ctx.lineWidth = 0.12;
+        ctx.strokeStyle = '#ffe600';
+        ctx.stroke();
+      }
       // rolling mark
       const sp = b.spin;
       ctx.beginPath();
@@ -831,8 +843,9 @@ export class Renderer {
       this.glow(ctx, v(CX, 41.2), 4, '#ff3b3b', f * 0.8);
       ctx.globalCompositeOperation = 'source-over';
     }
+    const calm = e.settings.reduceMotion;
     if (e.tilted) {
-      ctx.fillStyle = Math.sin(t * 8) > 0 ? 'rgba(255,40,40,0.18)' : 'rgba(255,40,40,0.05)';
+      ctx.fillStyle = calm ? 'rgba(255,40,40,0.1)' : Math.sin(t * 8) > 0 ? 'rgba(255,40,40,0.18)' : 'rgba(255,40,40,0.05)';
       ctx.fillRect(0, 0, TABLE_W, TABLE_H);
     }
     const mb = this.flash('multiball', t, 0.6);
@@ -840,7 +853,7 @@ export class Renderer {
     const big = Math.max(mb, jp);
     if (big > 0.03) {
       ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = hexA(e.layout.theme.accent, big * 0.12 * (Math.sin(t * 20) > 0 ? 1 : 0.4));
+      ctx.fillStyle = hexA(e.layout.theme.accent, big * (calm ? 0.05 : 0.12 * (Math.sin(t * 20) > 0 ? 1 : 0.4)));
       ctx.fillRect(0, 0, TABLE_W, TABLE_H);
       ctx.globalCompositeOperation = 'source-over';
     }
@@ -848,6 +861,12 @@ export class Renderer {
 
   private spawnParticles(): void {
     const e = this.engine;
+    if (e.settings.reduceMotion) {
+      // no particle bursts; just remember which flashes we have seen
+      for (const [key, time] of Object.entries(e.flashes)) this.seenFlashes[key] = time;
+      this.particles = [];
+      return;
+    }
     for (const [key, time] of Object.entries(e.flashes)) {
       if (this.seenFlashes[key] === time) continue;
       this.seenFlashes[key] = time;

@@ -9,10 +9,12 @@ import { GameOver } from './ui/GameOver';
 import { HighScores } from './ui/HighScores';
 import { Logo, Emblem } from './ui/Logo';
 import { Modal } from './ui/Modal';
+import { OnlineDialog, OnlineScoreboard, useOnlineRoom } from './ui/Online';
+import type { OnlineSession } from './game/online';
 import { SettingsPanel } from './ui/SettingsPanel';
 import { TablePreview } from './ui/TablePreview';
 
-type ModalKind = 'settings' | 'scores' | 'help' | null;
+type ModalKind = 'settings' | 'scores' | 'help' | 'online' | null;
 
 function useMedia(q: string) {
   const [m, setM] = useState(() => typeof window !== 'undefined' && window.matchMedia(q).matches);
@@ -37,11 +39,21 @@ export default function App() {
   const canvas3dRef = useRef<HTMLCanvasElement>(null);
   const [activeView, setActiveView] = useState<'2d' | '3d'>('2d');
   const [viewError, setViewError] = useState<string | null>(null);
+  const [suggest2D, setSuggest2D] = useState(false);
+  const fpsRef = useRef<HTMLDivElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const compact = useMedia('(max-aspect-ratio: 1/1)');
   const coarse = useMedia('(pointer: coarse)');
   const table = getTable(settings.tableId);
-  const inGame = hud.phase === 'playing' || hud.phase === 'bonus';
+  const inGame = (hud.phase === 'playing' || hud.phase === 'bonus') && !hud.demo;
+  const [attractFull, setAttractFull] = useState(false);
+  // online head-to-head
+  const [online, setOnline] = useState<OnlineSession | null>(null);
+  const room = useOnlineRoom(online);
+  const [countdown, setCountdown] = useState<number | null>(null);
+  const onlineStarted = useRef(false);
+  const [inviteCode] = useState(() => new URLSearchParams(location.search).get('room') ?? '');
+  const onMenu = menuOpen && !inGame && gameOverScores === null && modal === null;
 
   // --- controller wiring
   useEffect(() => {
@@ -52,6 +64,7 @@ export default function App() {
     controller.onViewChanged = () => {
       setActiveView(controller.activeView);
       setViewError(controller.view3dError);
+      setSuggest2D(controller.suggest2D);
     };
     controller.attach(c, c3);
     const ro = new ResizeObserver(() => {
@@ -65,12 +78,80 @@ export default function App() {
     };
   }, [controller]);
 
-  const startGame = useCallback(() => {
-    setMenuOpen(false);
-    setGameOverScores(null);
+  const startGame = useCallback(
+    (players?: number) => {
+      setAttractFull(false);
+      setMenuOpen(false);
+      setGameOverScores(null);
+      setModal(null);
+      controller.startGame(players);
+    },
+    [controller],
+  );
+
+  const leaveOnline = useCallback(() => {
+    online?.leave();
+    setOnline(null);
+    onlineStarted.current = false;
+    setCountdown(null);
+  }, [online]);
+
+  // an invite link (?room=CODE) opens the online dialog with the code filled in
+  useEffect(() => {
+    if (inviteCode) setModal('online');
+  }, [inviteCode]);
+
+  // leave the room when the page closes
+  useEffect(() => {
+    if (!online) return;
+    const bye = () => online.leave();
+    window.addEventListener('pagehide', bye);
+    return () => window.removeEventListener('pagehide', bye);
+  }, [online]);
+
+  // the host started the match: load the room's table and count down together
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const roomPlaying = room?.status === 'playing';
+  useEffect(() => {
+    if (!online || !roomPlaying || onlineStarted.current) return;
+    onlineStarted.current = true;
     setModal(null);
-    controller.startGame();
-  }, [controller]);
+    setGameOverScores(null);
+    const r = online.room;
+    const cur = settingsRef.current;
+    if (r.table !== cur.tableId || r.difficulty !== cur.difficulty || r.balls !== cur.ballsPerGame) {
+      const next = { ...cur, tableId: r.table, difficulty: r.difficulty, ballsPerGame: r.balls };
+      setSettings(next);
+      saveSettings(next);
+      controller.applySettings(next);
+    }
+    let timer: ReturnType<typeof setTimeout>;
+    let finished = false;
+    const tick = () => {
+      const ms = online.msUntilStart();
+      if (ms <= 0) {
+        finished = true;
+        setCountdown(null);
+        startGame(1);
+        return;
+      }
+      setCountdown(Math.ceil(ms / 1000));
+      timer = setTimeout(tick, Math.min(250, ms));
+    };
+    timer = setTimeout(tick, 0);
+    return () => {
+      clearTimeout(timer);
+      // interrupted before play began (e.g. React re-running effects): allow a restart
+      if (!finished) onlineStarted.current = false;
+    };
+  }, [online, roomPlaying, controller, startGame]);
+
+  // report our score to the room
+  useEffect(() => {
+    if (!online || !room || room.status !== 'playing' || !onlineStarted.current || countdown !== null || hud.demo) return;
+    online.progress(hud.score, Math.max(1, hud.ball), hud.phase === 'gameOver');
+  }, [online, room, countdown, hud.score, hud.ball, hud.phase, hud.demo]);
 
   useEffect(() => {
     controller.onGameOver = (scores) => setTimeout(() => setGameOverScores(scores), 900);
@@ -80,6 +161,33 @@ export default function App() {
   useEffect(() => {
     controller.inputBlocked = modal !== null;
   }, [controller, modal]);
+
+  // Attract mode: the demo plays behind the menu; after 20 s idle it goes full screen.
+  useEffect(() => {
+    const wantDemo = settings.attractMode && menuOpen && !inGame && gameOverScores === null;
+    if (wantDemo) controller.startDemo();
+    else if (!inGame) controller.stopDemo();
+  }, [controller, settings.attractMode, menuOpen, inGame, gameOverScores, settings.tableId, settings.difficulty]);
+
+  useEffect(() => {
+    controller.onDemoInterrupt = () => setAttractFull(false);
+    if (!onMenu || !settings.attractMode) {
+      setAttractFull(false);
+      return;
+    }
+    let timer = setTimeout(() => setAttractFull(true), 20000);
+    const activity = (ev: Event) => {
+      clearTimeout(timer);
+      if (ev.type !== 'pointermove') setAttractFull(false);
+      timer = setTimeout(() => setAttractFull(true), 20000);
+    };
+    const evs = ['keydown', 'pointerdown', 'pointermove', 'wheel'];
+    evs.forEach((n) => window.addEventListener(n, activity));
+    return () => {
+      clearTimeout(timer);
+      evs.forEach((n) => window.removeEventListener(n, activity));
+    };
+  }, [controller, onMenu, settings.attractMode]);
 
   useEffect(() => {
     setBest(bestLocal(settings.tableId, settings.difficulty));
@@ -93,6 +201,29 @@ export default function App() {
     };
   }, [controller]);
   const muted = settings.muted;
+
+  // Screen-reader announcements: game messages, turns and the final result (never the demo).
+  const [announcement, setAnnouncement] = useState('');
+  const lastAnnounced = useRef('');
+  useEffect(() => {
+    if (!settings.announce || hud.demo) return;
+    let text = '';
+    if (hud.phase === 'gameOver') {
+      const scores = hud.scores.split(',').map(Number);
+      text = scores.length > 1 ? `Game over. ${scores.map((sc, i) => `Player ${i + 1}: ${sc.toLocaleString('en-US')}`).join('. ')}.` : `Game over. Final score ${hud.score.toLocaleString('en-US')}.`;
+    } else if (hud.message) {
+      text = `${hud.message}${hud.subMessage ? `. ${hud.subMessage}` : ''}.`;
+      if (/^(BALL|PLAYER|SHOOT AGAIN)/.test(hud.message)) text += ` Score ${hud.score.toLocaleString('en-US')}.`;
+    }
+    if (text && text !== lastAnnounced.current) {
+      lastAnnounced.current = text;
+      setAnnouncement(text);
+    }
+  }, [settings.announce, hud.demo, hud.phase, hud.message, hud.subMessage, hud.score, hud.scores]);
+
+  useEffect(() => {
+    controller.fpsEl = settings.showFps ? fpsRef.current : null;
+  }, [controller, settings.showFps]);
 
   const updateSettings = useCallback(
     (next: Settings) => {
@@ -137,7 +268,12 @@ export default function App() {
   });
 
   return (
-    <div className={`app theme-${table.theme.pattern}`} style={{ ['--neon' as string]: table.theme.neon, ['--accent' as string]: table.theme.accent, ['--glow' as string]: table.theme.glow }}>
+    <div
+      className={`app theme-${table.theme.pattern} ${settings.reduceMotion ? 'reduce-motion' : ''} ${settings.highContrast ? 'high-contrast' : ''} ${settings.largeText ? 'large-text' : ''}`}
+      style={{ ['--neon' as string]: table.theme.neon, ['--accent' as string]: table.theme.accent, ['--glow' as string]: table.theme.glow }}>
+      <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {settings.announce ? announcement : ''}
+      </div>
       <header className="topbar">
         <button className="brand" onClick={() => (inGame ? openModal('help') : setMenuOpen(true))} aria-label="Wizard Pinball">
           <Emblem size={26} className="brand-emblem" />
@@ -185,12 +321,36 @@ export default function App() {
       </header>
 
       <main className={`stage ${compact ? 'compact' : ''} ${activeView === '3d' ? 'view3d' : ''}`}>
-        <Backbox controller={controller} settings={settings} tableName={table.name} best={best} compact={compact} table={table} />
+        <Backbox online={online && room && room.status !== 'lobby' ? <OnlineScoreboard room={room} me={online.playerId} /> : null} controller={controller} settings={settings} tableName={table.name} best={best} compact={compact} table={table} />
         <div className="table-col">
           <div className="table-wrap" ref={wrapRef}>
-            <canvas ref={canvasRef} className="table-canvas" />
-            <canvas ref={canvas3dRef} className="table-canvas3d" style={{ display: 'none' }} />
+            <canvas ref={canvasRef} className="table-canvas" role="img" aria-label={`${table.name} pinball table (2D)`} />
+            <canvas ref={canvas3dRef} className="table-canvas3d" style={{ display: 'none' }} role="img" aria-label={`${table.name} pinball table (3D)`} />
             {viewError && settings.view === '3d' && <div className="view-error">3D view unavailable ({viewError}) – showing 2D</div>}
+            {settings.showFps && <div className="fps-counter" ref={fpsRef} aria-hidden="true" />}
+            {countdown !== null && (
+              <div className="countdown" role="status" aria-live="assertive">
+                <small>Online match starts in</small>
+                <strong key={countdown}>{countdown}</strong>
+              </div>
+            )}
+            {suggest2D && settings.view === '3d' && (
+              <div className="slow-toast" role="status">
+                <span>3D is running slowly on this device, even at low quality.</span>
+                <button className="btn primary" onClick={() => controller.setView('2d')}>
+                  Switch to 2D
+                </button>
+                <button
+                  className="btn ghost"
+                  onClick={() => {
+                    controller.suggest2D = false;
+                    setSuggest2D(false);
+                  }}
+                >
+                  Keep 3D
+                </button>
+              </div>
+            )}
             {hud.paused && modal === null && (
               <div className="overlay pause">
                 <div className="panel small">
@@ -198,7 +358,7 @@ export default function App() {
                   <button className="btn primary" onClick={() => controller.setPaused(false)} autoFocus>
                     Resume
                   </button>
-                  <button className="btn" onClick={startGame}>
+                  <button className="btn" onClick={() => startGame()}>
                     Restart game
                   </button>
                   <button className="btn" onClick={() => openModal('settings')}>
@@ -230,7 +390,19 @@ export default function App() {
         </div>
       </main>
 
-      {menuOpen && hud.phase !== 'playing' && hud.phase !== 'bonus' && gameOverScores === null && modal === null && (
+      {onMenu && attractFull && (
+        <div className="attract" onPointerDown={() => setAttractFull(false)}>
+          <div className="attract-logo">
+            <Logo layout="stacked" />
+          </div>
+          <div className="attract-press">
+            <span className="blink">PRESS {k('start').toUpperCase()} TO PLAY</span>
+            <small>any key or tap for the menu</small>
+          </div>
+        </div>
+      )}
+
+      {onMenu && !attractFull && (
         <div className="overlay menu">
           <div className="panel menu-panel">
             <h1 className="logo">
@@ -261,6 +433,34 @@ export default function App() {
                 </button>
               ))}
             </div>
+            <div className="seg view" role="group" aria-label="View">
+              {(
+                [
+                  ['3d', '3D'],
+                  ['2d', '2D'],
+                ] as const
+              ).map(([v, label]) => (
+                <button key={v} className={settings.view === v ? 'active' : ''} aria-pressed={settings.view === v} onClick={() => controller.setView(v)}>
+                  {label}
+                </button>
+              ))}
+              {settings.view === '3d' &&
+                (
+                  [
+                    ['realistic', 'Realistic'],
+                    ['arcade', 'Arcade'],
+                  ] as const
+                ).map(([v, label]) => (
+                  <button
+                    key={v}
+                    className={`sub ${settings.style3d === v ? 'active' : ''}`}
+                    aria-pressed={settings.style3d === v}
+                    onClick={() => updateSettings({ ...settings, style3d: v })}
+                  >
+                    {label}
+                  </button>
+                ))}
+            </div>
             <div className="seg diff">
               {DIFFICULTIES.map((d) => (
                 <button key={d} className={settings.difficulty === d ? 'active' : ''} onClick={() => updateSettings({ ...settings, difficulty: d })}>
@@ -270,8 +470,11 @@ export default function App() {
             </div>
             </div>
             <div className="menu-actions">
-              <button className="btn primary big" onClick={startGame} autoFocus>
+              <button className="btn primary big" onClick={() => startGame()} autoFocus>
                 Start game <small>({k('start')})</small>
+              </button>
+              <button className="btn" onClick={() => setModal('online')}>
+                Play online
               </button>
               <button className="btn" onClick={() => setModal('scores')}>
                 High scores
@@ -293,16 +496,34 @@ export default function App() {
           scores={gameOverScores}
           tableId={settings.tableId}
           difficulty={settings.difficulty}
-          onPlayAgain={startGame}
+          onPlayAgain={() => {
+            if (online) leaveOnline();
+            startGame();
+          }}
           onMenu={() => {
+            if (online) leaveOnline();
             setGameOverScores(null);
             setMenuOpen(true);
           }}
           onNewHighScore={() => controller.sound.fanfare()}
+          session={controller.sessionId}
+          extra={online && room ? <OnlineScoreboard room={room} me={online.playerId} final /> : undefined}
         />
       )}
 
       {modal === 'settings' && <SettingsPanel settings={settings} onChange={updateSettings} onClose={() => setModal(null)} inGame={inGame} viewError={viewError} />}
+      {modal === 'online' && (
+        <OnlineDialog
+          settings={settings}
+          session={online}
+          onSession={(sess) => {
+            onlineStarted.current = false;
+            setOnline(sess);
+          }}
+          onClose={() => setModal(null)}
+          initialCode={inviteCode}
+        />
+      )}
       {modal === 'scores' && <HighScores tableId={settings.tableId} difficulty={settings.difficulty} onClose={() => setModal(null)} />}
       {modal === 'help' && (
         <Modal title="How to play" onClose={() => setModal(null)} wide>
