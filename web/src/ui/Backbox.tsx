@@ -36,7 +36,7 @@ export function Backbox({
   const toys = table.toys ?? [];
   const bash = toys.find((x): x is BashToyDef => x.kind === 'bash');
   const hud = useHud(controller);
-  const playing = (hud.phase === 'playing' || hud.phase === 'bonus') && !hud.demo;
+  const playing = (hud.phase === 'playing' || hud.phase === 'bonus' || hud.phase === 'waiting') && !hud.demo;
   const k = (a: keyof Settings['keys']) => settings.keys[a].map(keyLabel).join(' / ') || '—';
   const msg = hud.message && hud.message !== 'gameOver' && !hud.demo ? messageText(hud.message, hud.messageParams) : null;
   // attract mode: cycle a few classic backbox messages

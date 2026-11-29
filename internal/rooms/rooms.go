@@ -5,6 +5,10 @@
 // same table at the same time (after a short countdown) and reports their
 // score and ball number; everyone sees a live scoreboard streamed with
 // server-sent events. The match is over when every player has finished.
+//
+// In "turns" mode the players instead take turns (one ball each, in join
+// order, like local multi-player). The active player streams compact table
+// frames that the server relays to everybody else, who watch live.
 package rooms
 
 import (
@@ -31,6 +35,20 @@ const (
 	RoomIdleTTL   = 30 * time.Minute
 	PlayerTimeout = 25 * time.Second
 	maxRooms      = 2_000
+
+	// MaxFrameBytes bounds one spectator frame (JSON).
+	MaxFrameBytes = 16 << 10
+	// FrameRate is the sustained frames per second accepted per room (burst FrameBurst).
+	FrameRate  = 30.0
+	FrameBurst = 45.0
+	// TurnIdleTimeout retires a current player who sends nothing (no frames, no turn end) for this long.
+	TurnIdleTimeout = 90 * time.Second
+)
+
+// Modes of play.
+const (
+	ModeSimultaneous = "simultaneous"
+	ModeTurns        = "turns"
 )
 
 // Status of a room.
@@ -48,6 +66,8 @@ var (
 	ErrStarted   = errors.New("match already started")
 	ErrForbidden = errors.New("not allowed")
 	ErrBadInput  = errors.New("invalid input")
+	ErrNotTurn   = errors.New("it is not your turn")
+	ErrRate      = errors.New("too many frames")
 )
 
 // Player in a room. The token is only ever sent to that player.
@@ -59,9 +79,11 @@ type Player struct {
 	Done      bool   `json:"done"`
 	Connected bool   `json:"connected"`
 	Left      bool   `json:"left"`
-	token     string
-	lastSeen  time.Time
-	streams   int
+	// BallsPlayed counts finished balls (turns mode).
+	BallsPlayed int `json:"ballsPlayed"`
+	token       string
+	lastSeen    time.Time
+	streams     int
 }
 
 // Room is one match.
@@ -70,6 +92,7 @@ type Room struct {
 	Table      string    `json:"table"`
 	Difficulty string    `json:"difficulty"`
 	Balls      int       `json:"balls"`
+	Mode       string    `json:"mode"`
 	Status     Status    `json:"status"`
 	HostID     string    `json:"hostId"`
 	Players    []*Player `json:"players"`
@@ -77,9 +100,30 @@ type Room struct {
 	StartAt int64 `json:"startAt"`
 	// ServerNow lets clients correct for clock differences (unix ms).
 	ServerNow int64 `json:"serverNow"`
+	// CurrentID is the player whose turn it is (turns mode while playing, else "").
+	CurrentID string `json:"currentId"`
+	// Turn counts turns started (turns mode); frames carry it so stale ones can be dropped.
+	Turn int `json:"turn"`
 
-	updated time.Time
-	subs    map[chan []byte]struct{}
+	updated     time.Time
+	subs        map[*subscriber]struct{}
+	current     int
+	turnSeen    time.Time
+	lastFrame   []byte
+	frameTokens float64
+	frameLast   time.Time
+	frameSeq    int64
+}
+
+type subscriber struct {
+	room   chan []byte
+	frames chan []byte
+}
+
+// Subscription is an open stream of room updates and (turns mode) spectator frames.
+type Subscription struct {
+	Room   <-chan []byte
+	Frames <-chan []byte
 }
 
 // Hub holds all rooms in memory.
@@ -130,6 +174,17 @@ func cleanName(n string) string {
 
 // Create makes a new room with the caller as host.
 func (h *Hub) Create(name, table, difficulty string, balls int) (*Room, *Player, error) {
+	return h.CreateMode(name, table, difficulty, balls, ModeSimultaneous)
+}
+
+// CreateMode makes a new room with the given mode ("" means simultaneous).
+func (h *Hub) CreateMode(name, table, difficulty string, balls int, mode string) (*Room, *Player, error) {
+	if mode == "" {
+		mode = ModeSimultaneous
+	}
+	if mode != ModeSimultaneous && mode != ModeTurns {
+		return nil, nil, fmt.Errorf("%w: unknown mode", ErrBadInput)
+	}
 	if err := scores.Validate(table, difficulty); err != nil {
 		return nil, nil, fmt.Errorf("%w: %v", ErrBadInput, err)
 	}
@@ -148,7 +203,7 @@ func (h *Hub) Create(name, table, difficulty string, balls int) (*Room, *Player,
 		code = randomCode()
 	}
 	p := &Player{ID: randomToken()[:8], Name: cleanName(name), token: randomToken(), lastSeen: now, Ball: 1}
-	r := &Room{Code: code, Table: table, Difficulty: difficulty, Balls: balls, Status: StatusLobby, HostID: p.ID, Players: []*Player{p}, updated: now, subs: map[chan []byte]struct{}{}}
+	r := &Room{Code: code, Table: table, Difficulty: difficulty, Balls: balls, Mode: mode, Status: StatusLobby, HostID: p.ID, Players: []*Player{p}, updated: now, subs: map[*subscriber]struct{}{}}
 	h.rooms[code] = r
 	return r, p, nil
 }
@@ -239,8 +294,156 @@ func (h *Hub) Start(code, token string) (*Room, error) {
 	}
 	r.Status = StatusPlaying
 	r.StartAt = h.now().Add(Countdown).UnixMilli()
+	if r.turns() {
+		r.current = -1
+		h.advanceLocked(r)
+		r.turnSeen = h.now().Add(Countdown)
+	}
 	h.changedLocked(r)
 	return r, nil
+}
+
+func (r *Room) turns() bool { return r.Mode == ModeTurns }
+
+// currentPlayer is the player whose turn it is (turns mode), or nil.
+func (r *Room) currentPlayer() *Player {
+	if !r.turns() || r.Status != StatusPlaying || r.current < 0 || r.current >= len(r.Players) {
+		return nil
+	}
+	return r.Players[r.current]
+}
+
+// advanceLocked hands the turn to the next player (in join order, wrapping)
+// who is still in the game; when nobody is left the match finishes.
+func (h *Hub) advanceLocked(r *Room) {
+	n := len(r.Players)
+	for k := 1; k <= n; k++ {
+		i := (r.current + k) % n
+		if r.current < 0 {
+			i = k - 1
+		}
+		p := r.Players[i]
+		if !p.Done && !p.Left && p.BallsPlayed < r.Balls {
+			r.current = i
+			r.CurrentID = p.ID
+			r.Turn++
+			r.turnSeen = h.now()
+			r.lastFrame = nil
+			return
+		}
+	}
+	r.current = -1
+	r.CurrentID = ""
+	r.lastFrame = nil
+	h.finishIfDoneLocked(r)
+}
+
+// retireLocked takes a player out of the game; in turns mode a current player's turn passes on.
+func (h *Hub) retireLocked(r *Room, p *Player, left bool) {
+	if left {
+		p.Left = true
+	}
+	p.Done = true
+	if cur := r.currentPlayer(); cur == p {
+		h.advanceLocked(r)
+	}
+	h.finishIfDoneLocked(r)
+}
+
+// EndTurn ends the current player's turn (turns mode) with their score and
+// finished balls; done means their game is over (e.g. tilt "end game").
+func (h *Hub) EndTurn(code, token string, score int64, ballsPlayed int, done bool) (*Room, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	r, p, err := h.roomFor(code, token)
+	if err != nil {
+		return nil, err
+	}
+	if !r.turns() {
+		return nil, fmt.Errorf("%w: not a turns match", ErrBadInput)
+	}
+	if r.currentPlayer() != p {
+		return nil, ErrNotTurn
+	}
+	if err := h.checkScoreLocked(r, p, score); err != nil {
+		return nil, err
+	}
+	if ballsPlayed < p.BallsPlayed || ballsPlayed > r.Balls {
+		return nil, fmt.Errorf("%w: implausible ball count", ErrBadInput)
+	}
+	p.Score = score
+	p.BallsPlayed = ballsPlayed
+	p.Ball = min(ballsPlayed+1, r.Balls)
+	if done || ballsPlayed >= r.Balls {
+		p.Done = true
+	}
+	h.advanceLocked(r)
+	h.changedLocked(r)
+	return r, nil
+}
+
+// Frame relays a spectator frame from the current player to everybody else.
+func (h *Hub) Frame(code, token string, frame []byte) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	r, p, err := h.roomFor(code, token)
+	if err != nil {
+		return err
+	}
+	if !r.turns() || r.currentPlayer() != p {
+		return ErrNotTurn
+	}
+	if len(frame) > MaxFrameBytes || !json.Valid(frame) {
+		return fmt.Errorf("%w: bad frame", ErrBadInput)
+	}
+	now := h.now()
+	if r.frameLast.IsZero() {
+		r.frameTokens = FrameBurst
+	} else {
+		r.frameTokens = min(FrameBurst, r.frameTokens+now.Sub(r.frameLast).Seconds()*FrameRate)
+	}
+	r.frameLast = now
+	if r.frameTokens < 1 {
+		return ErrRate
+	}
+	r.frameTokens--
+	r.turnSeen = now
+	r.updated = now
+	r.frameSeq++
+	msg, _ := json.Marshal(struct {
+		PlayerID string          `json:"playerId"`
+		Turn     int             `json:"turn"`
+		Seq      int64           `json:"seq"`
+		Frame    json.RawMessage `json:"frame"`
+	}{p.ID, r.Turn, r.frameSeq, frame})
+	r.lastFrame = msg
+	for s := range r.subs {
+		send(s.frames, msg)
+	}
+	return nil
+}
+
+// send delivers v on a 1-slot channel; an unread older value is replaced (latest wins).
+func send(ch chan []byte, v []byte) {
+	select {
+	case <-ch:
+	default:
+	}
+	select {
+	case ch <- v:
+	default:
+	}
+}
+
+func (h *Hub) checkScoreLocked(r *Room, p *Player, score int64) error {
+	elapsed := h.now().Sub(time.UnixMilli(r.StartAt))
+	if elapsed < 0 {
+		elapsed = 0
+	}
+	if score < p.Score || score > scores.MaxPlausibleScore(r.Difficulty, elapsed) {
+		return fmt.Errorf("%w: implausible progress", ErrBadInput)
+	}
+	return nil
 }
 
 func (r *Room) activeCount() int {
@@ -266,6 +469,21 @@ func (h *Hub) Progress(code, token string, score int64, ball int, done bool) (*R
 		return r, nil
 	}
 	if p.Done || p.Left {
+		return r, nil
+	}
+	if r.turns() {
+		// live score of the active player only; turns end with EndTurn
+		if r.currentPlayer() != p {
+			return r, nil
+		}
+		if err := h.checkScoreLocked(r, p, score); err != nil {
+			return nil, err
+		}
+		r.turnSeen = h.now()
+		if score != p.Score {
+			p.Score = score
+			h.changedLocked(r)
+		}
 		return r, nil
 	}
 	elapsed := h.now().Sub(time.UnixMilli(r.StartAt))
@@ -309,8 +527,7 @@ func (h *Hub) leaveLocked(r *Room, p *Player) {
 			}
 		}
 	} else {
-		p.Left = true
-		p.Done = true
+		h.retireLocked(r, p, true)
 	}
 	if r.activeCount() == 0 && r.Status == StatusLobby {
 		h.closeLocked(r)
@@ -365,42 +582,41 @@ func (h *Hub) Snapshot(code string) ([]byte, error) {
 func (h *Hub) changedLocked(r *Room) {
 	r.updated = h.now()
 	data := h.snapshotLocked(r)
-	for ch := range r.subs {
-		select {
-		case <-ch:
-		default:
-		}
-		select {
-		case ch <- data:
-		default:
-		}
+	for s := range r.subs {
+		send(s.room, data)
 	}
 }
 
 func (h *Hub) closeLocked(r *Room) {
 	delete(h.rooms, r.Code)
-	for ch := range r.subs {
-		close(ch)
+	for s := range r.subs {
+		close(s.room)
 	}
-	r.subs = map[chan []byte]struct{}{}
+	r.subs = map[*subscriber]struct{}{}
 }
 
 // Subscribe streams room updates. The first value is the current state. Call
 // the returned function to unsubscribe. playerToken (optional) marks that
-// player as connected while the stream is open.
-func (h *Hub) Subscribe(code, playerToken string) (<-chan []byte, func(), error) {
+// player as connected while the stream is open. Frames (turns mode) arrive on
+// their own channel; the latest frame of the current turn is sent right away.
+// Subscription.Room is closed when the room goes away.
+func (h *Hub) Subscribe(code, playerToken string) (Subscription, func(), error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	r := h.rooms[NormalizeCode(code)]
 	if r == nil {
-		return nil, nil, ErrNotFound
+		return Subscription{}, nil, ErrNotFound
 	}
 	var p *Player
 	if playerToken != "" {
 		p = r.player(playerToken)
 	}
-	ch := make(chan []byte, 1)
-	r.subs[ch] = struct{}{}
+	sub := &subscriber{room: make(chan []byte, 1), frames: make(chan []byte, 1)}
+	ch := sub.room
+	r.subs[sub] = struct{}{}
+	if r.lastFrame != nil {
+		sub.frames <- r.lastFrame
+	}
 	if p != nil {
 		p.streams++
 		p.lastSeen = h.now()
@@ -411,8 +627,8 @@ func (h *Hub) Subscribe(code, playerToken string) (<-chan []byte, func(), error)
 	unsub := func() {
 		h.mu.Lock()
 		defer h.mu.Unlock()
-		if _, ok := r.subs[ch]; ok {
-			delete(r.subs, ch)
+		if _, ok := r.subs[sub]; ok {
+			delete(r.subs, sub)
 			close(ch)
 		}
 		if p != nil {
@@ -423,7 +639,7 @@ func (h *Hub) Subscribe(code, playerToken string) (<-chan []byte, func(), error)
 			}
 		}
 	}
-	return ch, unsub, nil
+	return Subscription{Room: sub.room, Frames: sub.frames}, unsub, nil
 }
 
 // gcLocked removes idle rooms and retires players who vanished mid-match.
@@ -436,9 +652,15 @@ func (h *Hub) gcLocked(now time.Time) {
 		if r.Status == StatusPlaying {
 			for _, p := range r.Players {
 				if !p.Done && p.streams == 0 && now.Sub(p.lastSeen) > 2*time.Minute {
-					p.Left = true
-					p.Done = true
-					h.finishIfDoneLocked(r)
+					h.retireLocked(r, p, true)
+					h.changedLocked(r)
+				}
+			}
+			// turns: skip an active player who vanished or stopped sending anything
+			if cur := r.currentPlayer(); cur != nil {
+				gone := cur.streams == 0 && now.Sub(cur.lastSeen) > PlayerTimeout
+				if gone || now.Sub(r.turnSeen) > TurnIdleTimeout {
+					h.retireLocked(r, cur, gone)
 					h.changedLocked(r)
 				}
 			}

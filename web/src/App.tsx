@@ -78,7 +78,10 @@ export default function App() {
   const tableId = daily ? daily.tableId : settings.tableId;
   const difficulty = daily ? daily.difficulty : settings.difficulty;
   const table = getTable(tableId);
-  const inGame = (hud.phase === 'playing' || hud.phase === 'bonus') && !hud.demo;
+  // 'waiting': an online turns match, between our turns
+  const inGame = (hud.phase === 'playing' || hud.phase === 'bonus' || hud.phase === 'waiting' || !!hud.spectating) && !hud.demo;
+  const [pendingOver, setPendingOver] = useState<number[] | null>(null);
+  const pendingRecord = useRef<((onlineWin?: boolean) => void) | null>(null);
   const [attractFull, setAttractFull] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [fullscreen, setFullscreen] = useState(false);
@@ -145,11 +148,15 @@ export default function App() {
   const playDaily = useCallback((d: DailyChallenge) => startGame(1, { mode: 'daily', daily: d }), [startGame]);
 
   const leaveOnline = useCallback(() => {
+    controller.stopSpectating();
+    controller.onTurnFrame = null;
+    controller.onTurnEnd = null;
+    setPendingOver(null);
     online?.leave();
     setOnline(null);
     onlineStarted.current = false;
     setCountdown(null);
-  }, [online]);
+  }, [online, controller]);
 
   // an invite link (?room=CODE) opens the online dialog with the code filled in
   useEffect(() => {
@@ -188,7 +195,18 @@ export default function App() {
       if (ms <= 0) {
         finished = true;
         setCountdown(null);
-        startGame(1, { mode: 'online' });
+        if (online.mode === 'turns') {
+          // take turns: our table waits while we watch whoever is playing
+          setAttractFull(false);
+          setMenuOpen(false);
+          setGameOverScores(null);
+          setUnlocked([]);
+          setCurrent({ mode: 'online' });
+          controller.onTurnFrame = (f) => online.sendFrame(f);
+          controller.onTurnEnd = ({ score, ballsPlayed, done }) => void online.endTurn(score, ballsPlayed, done).catch(() => {});
+          controller.startTurnGame(online.isMyTurn);
+          if (!online.isMyTurn) controller.spectate((cb) => online.onFrame((m) => cb(m.frame)));
+        } else startGame(1, { mode: 'online' });
         return;
       }
       setCountdown(Math.ceil(ms / 1000));
@@ -202,9 +220,31 @@ export default function App() {
     };
   }, [online, roomPlaying, controller, startGame]);
 
+  // turns mode: play when it is our turn, otherwise watch the active player
+  const roomTurn = room?.turn ?? 0;
+  const turnsPlaying = !!online && online.mode === 'turns' && roomPlaying;
+  useEffect(() => {
+    if (!online || !turnsPlaying || !onlineStarted.current || countdown !== null) return;
+    if (online.isMyTurn) controller.resumeTurn();
+    else if (online.room.currentId) controller.spectate((cb) => online.onFrame((m) => cb(m.frame)));
+  }, [online, turnsPlaying, roomTurn, countdown, controller]);
+
+  // turns mode: the game-over screen waits until everybody has finished
+  const roomFinished = room?.status === 'finished';
+  useEffect(() => {
+    if (!pendingOver || (online && !roomFinished)) return;
+    controller.stopSpectating();
+    const r = roomRef.current;
+    const mine = r?.players.find((p) => p.id === online?.playerId)?.score ?? pendingOver[0] ?? 0;
+    pendingRecord.current?.(r && online ? r.players.filter((p) => p.id !== online.playerId).every((p) => p.score < mine) : undefined);
+    pendingRecord.current = null;
+    setGameOverScores(pendingOver);
+    setPendingOver(null);
+  }, [pendingOver, roomFinished, online, controller]);
+
   // report our score to the room
   useEffect(() => {
-    if (!online || !room || room.status !== 'playing' || !onlineStarted.current || countdown !== null || hud.demo) return;
+    if (!online || online.mode === 'turns' || !room || room.status !== 'playing' || !onlineStarted.current || countdown !== null || hud.demo) return;
     online.progress(hud.score, Math.max(1, hud.ball), hud.phase === 'gameOver');
   }, [online, room, countdown, hud.score, hud.ball, hud.phase, hud.demo]);
 
@@ -213,24 +253,30 @@ export default function App() {
     controller.onGameOver = (scores) => {
       const game = currentRef.current;
       const f = controller.finishedGame();
+      const record = (onlineWin?: boolean) =>
+        setUnlocked(
+          recordGame({
+            tableId: f.tableId,
+            difficulty: f.difficulty,
+            scores,
+            stats: f.stats,
+            durationSec: f.durationSec,
+            ballsPerGame: f.ballsPerGame,
+            mode: game.mode,
+            onlineWin,
+            custom: getTable(f.tableId).tier === ('custom' as never),
+          }),
+        );
+      if (game.mode === 'online' && online?.mode === 'turns') {
+        // the others are still playing: decide the result when the room finishes
+        pendingRecord.current = record;
+        setTimeout(() => setPendingOver(scores), 900);
+        return;
+      }
       let onlineWin: boolean | undefined;
       const r = roomRef.current;
-      if (game.mode === 'online' && r && online) {
-        const mine = scores[0] ?? 0;
-        onlineWin = r.players.filter((p) => p.id !== online.playerId).every((p) => p.score < mine);
-      }
-      const ids = recordGame({
-        tableId: f.tableId,
-        difficulty: f.difficulty,
-        scores,
-        stats: f.stats,
-        durationSec: f.durationSec,
-        ballsPerGame: f.ballsPerGame,
-        mode: game.mode,
-        onlineWin,
-        custom: getTable(f.tableId).tier === ('custom' as never),
-      });
-      setUnlocked(ids);
+      if (game.mode === 'online' && r && online) onlineWin = r.players.filter((p) => p.id !== online.playerId).every((p) => p.score < (scores[0] ?? 0));
+      record(onlineWin);
       setTimeout(() => setGameOverScores(scores), 900);
     };
     controller.onStartRequest = () => {

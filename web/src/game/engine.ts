@@ -115,7 +115,21 @@ export interface EngineHooks {
   gameOver?(scores: number[]): void;
 }
 
-export type Phase = 'attract' | 'playing' | 'bonus' | 'gameOver';
+/**
+ * 'waiting' (turn-based online play only): a game is in progress but this
+ * table is idle between the player's turns; resumeTurn() serves the next ball.
+ * Treat it like "game in progress, no gameplay input".
+ */
+export type Phase = 'attract' | 'playing' | 'bonus' | 'waiting' | 'gameOver';
+
+/** Reported when a turn ends in turn-based play (see PinballEngine.turnBased). */
+export interface TurnEnd {
+  score: number;
+  /** Balls this player has finished (extra balls not counted). */
+  ballsPlayed: number;
+  /** The player's game is over (last ball, or tilted out). */
+  done: boolean;
+}
 
 interface UD {
   kind: 'wall' | 'rubber' | 'bumper' | 'sling' | 'target' | 'flipper' | 'plunger' | 'gate' | 'post' | 'ramp' | 'ball' | 'standup' | 'toy' | 'captive';
@@ -211,6 +225,8 @@ export interface HudSnapshot {
   lockLit: boolean;
   locks: number;
   locksNeeded: number;
+  /** This engine is a spectator puppet showing someone else's table. */
+  spectating: boolean;
 }
 
 /** Everything that belongs to one player and survives between their turns. */
@@ -465,7 +481,9 @@ export class PinballEngine {
     // the attract-mode demo game is silent and never reports a game over
     this.hooks = {
       sound: (n, v) => {
-        if (!this.demo) hooks.sound(n, v);
+        if (this.demo) return;
+        hooks.sound(n, v);
+        this.soundTap?.(n, v);
       },
       gameOver: (scores) => {
         if (!this.demo) hooks.gameOver?.(scores);
@@ -778,6 +796,58 @@ export class PinballEngine {
   /** Attract mode: a silent self-running demo game (driven by an auto-player). */
   demo = false;
 
+  /**
+   * Turn-based (online "turns" mode): when a ball is over (after the bonus and
+   * any shoot-again), the engine enters 'waiting' and calls onTurnEnd instead
+   * of serving the next ball; resumeTurn() serves it. The last ball still ends
+   * in 'gameOver' (onTurnEnd is then called with done = true).
+   */
+  turnBased = false;
+  onTurnEnd: ((t: TurnEnd) => void) | null = null;
+  /** A puppet engine that is never stepped; its state is copied from another table (spectating). */
+  puppet = false;
+  /** Observes every sound the (non-demo) engine plays (used to forward sounds to spectators). */
+  soundTap: ((name: SoundName, volume?: number) => void) | null = null;
+
+  private turnInfo(done: boolean): TurnEnd {
+    const p = this.players[this.currentPlayer];
+    return { score: p?.score ?? this.score, ballsPlayed: p?.ballsPlayed ?? this.ballNumber, done };
+  }
+
+  /** Turn-based play: park the table between turns (no ball, no input). */
+  waitForTurn(): void {
+    if (this.phase === 'attract' || this.phase === 'gameOver') return;
+    for (const b of [...this.balls]) this.removeBall(b);
+    this.pendingLaunches = 0;
+    this.multiballActive = false;
+    this.flippers.forEach((f) => (f.pressed = false));
+    this.plungerHeld = false;
+    this.plungerCharge = 0;
+    this.plungerState = 'idle';
+    this.autoFireAt = -1;
+    this.messages = [];
+    this.phase = 'waiting';
+  }
+
+  /** Turn-based play: it is this player's turn again; serve their next ball. */
+  resumeTurn(): void {
+    if (this.phase !== 'waiting') return;
+    this.phase = 'playing';
+    this.paused = false;
+    this.accumulator = 0;
+    const last = this.ballNumber === this.settings.ballsPerGame;
+    this.message(last ? 'nextBallLast' : 'nextBall', { ball: this.ballNumber }, 2.2);
+    this.hooks.sound('start');
+    this.newBall();
+  }
+
+  /** Spectator puppets: set the internals snapshot() derives from (not otherwise writable). */
+  setPuppetState(s: { wizardUntil: number; plungerCharge: number }): void {
+    this.wizardUntil = s.wizardUntil;
+    this.plungerCharge = s.plungerCharge;
+    this.plungerState = s.plungerCharge > 0 ? 'pull' : 'idle';
+  }
+
   startDemo(): void {
     this.resetGame(1, true);
     this.messages = [];
@@ -1021,6 +1091,13 @@ export class PinballEngine {
     }
     const next = this.nextPlayer();
     if (next < 0) return this.gameOver();
+    if (this.turnBased) {
+      const ended = this.turnInfo(false);
+      this.loadProgress(next);
+      this.waitForTurn();
+      this.onTurnEnd?.(ended);
+      return;
+    }
     this.loadProgress(next);
     this.phase = 'playing';
     const last = this.ballNumber === this.settings.ballsPerGame;
@@ -1050,6 +1127,7 @@ export class PinballEngine {
     this.hooks.sound('gameOver');
     this.saveProgress();
     this.hooks.gameOver?.(this.scores);
+    if (this.turnBased && !this.demo) this.onTurnEnd?.(this.turnInfo(true));
   }
 
   // ------------------------------------------------------------------ scoring
@@ -1990,6 +2068,7 @@ export class PinballEngine {
       lockLit: this.lockLit,
       locks: this.locks,
       locksNeeded: this.locksNeeded,
+      spectating: this.puppet,
     };
   }
 

@@ -77,7 +77,7 @@ All ten tables, each shown in the 2D top-down view and in 3D. The 3D column alte
   - Ramps rise above the playfield, drop targets sink, bumper skirts snap, spinners turn and the dragon patrols.
   - Choose **3D or 2D** (and the 3D style) right on the main menu, or press **V** (or the 2D/3D button) to switch at any time; the game carries on unaffected.
   - **3D quality:** Low, Medium, High or **Auto**. Auto starts high and steps down if the frame rate stays under 45 FPS during play. If even Low is too slow, it offers to switch to 2D. An optional FPS counter shows how it is doing.
-- **Online multiplayer:** create a room and share its 5-letter code or invite link. Up to 4 players on their own devices play the same table at the same time, with a live scoreboard; the highest score wins.
+- **Online multiplayer:** create a room and share its 5-letter code or invite link. Up to 4 players on their own devices either play the same table **at the same time** with a live scoreboard, or **take turns** (one ball each) while everybody else **watches the active player's table live**; the highest score wins.
 - **Missions and Wizard Mode:** every table has a ladder of six missions (bumper storm, lane sweep, target practice, ramp runner, slay the dragon…) shown in the backbox. Finish them all to start **Wizard Mode**: a 45-second, 3-ball multiball where everything scores ×3.
 - **Daily challenge:** one table, difficulty and twist per day (no ball save, instant multiball, two balls only, marathon…), the same for everyone, with its own leaderboard.
 - **Stats and achievements:** lifetime stats (games, play time, bumpers, ramps, jackpots, missions…) and 22 achievements, saved on the device; unlocks pop up as you play and on the game-over screen.
@@ -267,7 +267,9 @@ Settings, local high scores and your player name are stored in the browser (loca
 1. Click **Play online** on the main menu and enter your name.
 2. **Create a room.** It uses your current table, difficulty and balls-per-game. Share the 5-letter **room code** or click **Copy invite link**. Opening the link (`…/?room=ABCDE`) fills in the code.
 3. Friends choose **Join a room** and enter the code. The lobby shows who is in and connected. Up to 4 players can join.
-4. The host clicks **Start match**. After a 3-second countdown everybody plays the same table at the same time on their own device.
+4. The host picks a **mode** when creating the room and clicks **Start match**. After a 3-second countdown:
+   - **Head-to-head (all at once):** everybody plays the same table at the same time on their own device.
+   - **Take turns (watch each other):** players take turns in join order, one ball each, like a local multi-player game. Whoever is not playing **watches the active player's table live**: the ball, flippers, lamps, score and sounds are streamed about 15 times a second through the server and shown in 2D or 3D. The scoreboard says whose turn it is and who is next; the game-over screen appears when everyone has finished.
 5. The backbox shows a **live scoreboard** with everybody's score and ball. When everyone has finished, the game-over screen shows the final standings with the winner starred. A player who leaves keeps the score they had.
 
 Rooms live in the server's memory and disappear after 30 minutes without activity. All players need to reach the same server, so start it with `-addr 0.0.0.0` (or host it publicly) to play across devices.
@@ -349,6 +351,7 @@ web/src/game/music.ts      Procedural music synthesizer (scheduled notes)
 web/src/game/songs.ts      One tune per table (tempo, chords, patterns, melody)
 web/src/game/controller.ts Game loop, input, pause, FPS monitor / auto 3D quality, attract-mode auto-player
 web/src/game/online.ts     Online match client (REST + EventSource)
+web/src/game/spectate.ts   Turns mode: captures table frames and replays them on a watcher's screen
 web/src/game/daily.ts      Daily challenge (derived from the UTC date)
 web/src/game/stats.ts      Lifetime stats and achievements (localStorage)
 web/src/game/gamepad.ts    Gamepad mapping and vibration / rumble
@@ -364,13 +367,15 @@ web/src/game/__tests__/    Headless simulation tests
 | `GET`  | `/api/highscores?table=wizards-tower&difficulty=normal` | – | `{ table, difficulty, entries: [{ name, score, table, difficulty, date }] }` |
 | `POST` | `/api/sessions` | `{ table, difficulty, players }` | `{ session }` – one-time game session |
 | `POST` | `/api/highscores` | `{ name, score, table, difficulty, session, player }` | `{ rank, entries }` (`rank` is -1 if the score did not make the list); `403` if the session is missing, used, expired or the score is implausible; `429` when rate-limited |
-| `POST` | `/api/rooms` | `{ name, table, difficulty, balls }` | `{ playerId, token, room }` |
+| `POST` | `/api/rooms` | `{ name, table, difficulty, balls, mode }` (`mode`: `simultaneous` or `turns`) | `{ playerId, token, room }` |
 | `POST` | `/api/rooms/{code}/join` | `{ name }` | `{ playerId, token, room }` |
 | `POST` | `/api/rooms/{code}/start` | `{ token }` | room (host only, at least 2 players) |
 | `POST` | `/api/rooms/{code}/progress` | `{ token, score, ball, done }` | `204`; scores must never decrease and must be plausible |
+| `POST` | `/api/rooms/{code}/turn` | `{ token, score, ballsPlayed, done }` | room; turns mode, current player only: ends the turn and passes it on |
+| `POST` | `/api/rooms/{code}/frame` | `{ token, frame }` | `204`; turns mode, current player only (≤ 16 KB, ~30/s): relayed to watchers as `event: frame` |
 | `POST` | `/api/rooms/{code}/leave` | `{ token }` | `204` |
 | `GET`  | `/api/rooms/{code}` | – | room: `{ code, table, difficulty, balls, status, hostId, players: [{ id, name, score, ball, done, connected, left }], startAt, serverNow }` |
-| `GET`  | `/api/rooms/{code}/events?token=…` | – | `text/event-stream`: an `event: room` with the room JSON on every change |
+| `GET`  | `/api/rooms/{code}/events?token=…` | – | `text/event-stream`: an `event: room` with the room JSON on every change, and in turns mode `event: frame` with the active player's table |
 | `GET`  | `/api/health` | – | `{ "status": "ok" }` |
 
 Names are cleaned (letters, digits, ` _.-!`, at most 12 characters). Table ids and difficulties are validated.
