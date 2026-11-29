@@ -1,0 +1,15 @@
+# build output
+/bin/
+/web/dist/*
+!/web/dist/.keep
+/web/node_modules/
+/web/*.tsbuildinfo
+
+# runtime data (server high scores)
+/data/
+
+# editors / OS
+.DS_Store
+.idea/
+.vscode/
+*.log
