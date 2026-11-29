@@ -57,13 +57,26 @@ export class Renderer {
   private seenFlashes: Record<string, number> = {};
   private lights;
 
-  constructor(canvas: HTMLCanvasElement, engine: PinballEngine) {
+  /** Decal mode draws only what lies flat on the playfield (used as the 3D playfield texture). */
+  readonly decal: boolean;
+
+  constructor(canvas: HTMLCanvasElement, engine: PinballEngine, opts: { decal?: boolean } = {}) {
+    this.decal = !!opts.decal;
     this.canvas = canvas;
     const ctx = canvas.getContext('2d', { alpha: false });
     if (!ctx) throw new Error('Canvas 2D not supported');
     this.ctx = ctx;
     this.engine = engine;
     this.lights = lightPositions(engine.layout);
+  }
+
+  /** Size an off-screen canvas to an exact number of pixels per table unit. */
+  setPixelsPerUnit(ppu: number): void {
+    this.dpr = 1;
+    this.scale = ppu;
+    this.canvas.width = Math.round(TABLE_W * ppu);
+    this.canvas.height = Math.round(TABLE_H * ppu);
+    this.buildLayers();
   }
 
   /** Size the canvas (CSS pixels) – keeps table proportions. */
@@ -127,6 +140,19 @@ export class Renderer {
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
     this.spawnParticles();
+    if (this.decal) {
+      this.drawLights(ctx, t);
+      this.drawSlings(ctx, t);
+      this.drawStandups(ctx, t);
+      this.drawToys(ctx, t);
+      this.drawSaucers(ctx, t);
+      this.drawLock(ctx, t);
+      this.drawBumperHalos(ctx, t);
+      this.drawApronLights(ctx, t);
+      this.drawParticles(ctx, t);
+      this.drawPopups(ctx, t);
+      return;
+    }
     this.drawLights(ctx, t);
     this.drawSlings(ctx, t);
     this.drawTargets(ctx, t);
@@ -382,6 +408,7 @@ export class Renderer {
         const on = Math.max(lit ? 1 : 0, blink, this.attract(t, gi * 3 + i, 9));
         // insert light in front of the target
         this.insert(ctx, v(c.x + normal.x * 0.75, c.y + normal.y * 0.75), 0.22, th.accent, on);
+        if (this.decal) return;
         const pts = standupCorners(c, g.angle);
         const wobble = f * 0.08;
         ctx.save();
@@ -455,6 +482,7 @@ export class Renderer {
     const e = this.engine;
     const th = e.layout.theme;
     e.toys.forEach((toy, i) => {
+      if (this.decal && toy.def.kind !== 'vortex') return;
       if (toy.def.kind === 'bash' && toy.body) {
         const d = toy.def as BashToyDef;
         const p = toy.body.getPosition();
@@ -590,6 +618,18 @@ export class Renderer {
       ctx.fillStyle = k < e.locks ? '#e6ecff' : 'rgba(255,255,255,0.15)';
       ctx.fill();
     }
+  }
+
+  /** Light that bumpers cast on the playfield (decal mode). */
+  private drawBumperHalos(ctx: CanvasRenderingContext2D, t: number): void {
+    const e = this.engine;
+    ctx.globalCompositeOperation = 'lighter';
+    e.layout.bumpers.forEach((b, i) => {
+      const f = this.flash(`bumper-${i}`, t, 8);
+      const idle = e.phase === 'playing' ? 0.2 : 0.15 + this.attract(t, i, e.layout.bumpers.length) * 0.5;
+      this.glow(ctx, b, b.r * 2.8, e.layout.theme.glow, Math.max(idle, f) * 0.8);
+    });
+    ctx.globalCompositeOperation = 'source-over';
   }
 
   private drawSaucers(ctx: CanvasRenderingContext2D, t: number): void {

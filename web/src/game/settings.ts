@@ -94,6 +94,7 @@ export const ACTIONS: { id: Action; label: string }[] = [
   { id: 'pause', label: 'Pause / resume' },
   { id: 'mute', label: 'Mute all sound' },
   { id: 'music', label: 'Music on / off' },
+  { id: 'view', label: 'Switch 2D / 3D view' },
 ];
 
 export const DEFAULT_KEYS: Record<Action, string[]> = {
@@ -107,6 +108,7 @@ export const DEFAULT_KEYS: Record<Action, string[]> = {
   pause: ['KeyP', 'Escape'],
   mute: ['KeyM'],
   music: ['KeyN'],
+  view: ['KeyV'],
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -127,6 +129,8 @@ export const DEFAULT_SETTINGS: Settings = {
   keys: DEFAULT_KEYS,
   muted: false,
   volume: 0.7,
+  view: '3d',
+  style3d: 'realistic',
   musicEnabled: true,
   musicVolume: 0.5,
   showTouchHints: true,
@@ -197,6 +201,8 @@ export function sanitizeSettings(p: Partial<Settings>): Settings {
     keys,
     muted: typeof p.muted === 'boolean' ? p.muted : d.muted,
     volume: clamp(p.volume, 0, 1, d.volume),
+    view: p.view === '2d' || p.view === '3d' ? p.view : d.view,
+    style3d: p.style3d === 'arcade' || p.style3d === 'realistic' ? p.style3d : d.style3d,
     musicEnabled: typeof p.musicEnabled === 'boolean' ? p.musicEnabled : d.musicEnabled,
     musicVolume: clamp(p.musicVolume, 0, 1, d.musicVolume),
     showTouchHints: typeof p.showTouchHints === 'boolean' ? p.showTouchHints : d.showTouchHints,

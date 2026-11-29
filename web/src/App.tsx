@@ -34,6 +34,9 @@ export default function App() {
   const [gameOverScores, setGameOverScores] = useState<number[] | null>(null);
   const [best, setBest] = useState(() => bestLocal(settings.tableId, settings.difficulty));
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const canvas3dRef = useRef<HTMLCanvasElement>(null);
+  const [activeView, setActiveView] = useState<'2d' | '3d'>('2d');
+  const [viewError, setViewError] = useState<string | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const compact = useMedia('(max-aspect-ratio: 1/1)');
   const coarse = useMedia('(pointer: coarse)');
@@ -43,9 +46,14 @@ export default function App() {
   // --- controller wiring
   useEffect(() => {
     const c = canvasRef.current;
+    const c3 = canvas3dRef.current;
     const w = wrapRef.current;
-    if (!c || !w) return;
-    controller.attach(c);
+    if (!c || !c3 || !w) return;
+    controller.onViewChanged = () => {
+      setActiveView(controller.activeView);
+      setViewError(controller.view3dError);
+    };
+    controller.attach(c, c3);
     const ro = new ResizeObserver(() => {
       const r = w.getBoundingClientRect();
       controller.resize(r.width, r.height);
@@ -156,6 +164,14 @@ export default function App() {
           >
             <IconMusic />
           </button>
+          <button
+            className="icon-btn view-btn"
+            onClick={() => controller.setView(settings.view === '3d' ? '2d' : '3d')}
+            aria-label={settings.view === '3d' ? 'Switch to 2D view' : 'Switch to 3D view'}
+            title={`2D / 3D view (${k('view')})`}
+          >
+            {settings.view === '3d' ? '3D' : '2D'}
+          </button>
           <button className="icon-btn" onClick={() => openModal('scores')} aria-label="High scores" title="High scores">
             <IconTrophy />
           </button>
@@ -168,11 +184,13 @@ export default function App() {
         </nav>
       </header>
 
-      <main className={`stage ${compact ? 'compact' : ''}`}>
+      <main className={`stage ${compact ? 'compact' : ''} ${activeView === '3d' ? 'view3d' : ''}`}>
         <Backbox controller={controller} settings={settings} tableName={table.name} best={best} compact={compact} table={table} />
         <div className="table-col">
           <div className="table-wrap" ref={wrapRef}>
             <canvas ref={canvasRef} className="table-canvas" />
+            <canvas ref={canvas3dRef} className="table-canvas3d" style={{ display: 'none' }} />
+            {viewError && settings.view === '3d' && <div className="view-error">3D view unavailable ({viewError}) – showing 2D</div>}
             {hud.paused && modal === null && (
               <div className="overlay pause">
                 <div className="panel small">
@@ -284,7 +302,7 @@ export default function App() {
         />
       )}
 
-      {modal === 'settings' && <SettingsPanel settings={settings} onChange={updateSettings} onClose={() => setModal(null)} inGame={inGame} />}
+      {modal === 'settings' && <SettingsPanel settings={settings} onChange={updateSettings} onClose={() => setModal(null)} inGame={inGame} viewError={viewError} />}
       {modal === 'scores' && <HighScores tableId={settings.tableId} difficulty={settings.difficulty} onClose={() => setModal(null)} />}
       {modal === 'help' && (
         <Modal title="How to play" onClose={() => setModal(null)} wide>
@@ -302,7 +320,7 @@ export default function App() {
                   <b>Nudge:</b> {k('nudgeLeft')} / {k('nudgeUp')} / {k('nudgeRight')} – careful, too many nudges TILT.
                 </li>
                 <li>
-                  <b>Start:</b> {k('start')} · <b>Pause:</b> {k('pause')} · <b>Mute:</b> {k('mute')} · <b>Music:</b> {k('music')}
+                  <b>Start:</b> {k('start')} · <b>Pause:</b> {k('pause')} · <b>Mute:</b> {k('mute')} · <b>Music:</b> {k('music')} · <b>2D/3D:</b> {k('view')}
                 </li>
                 <li>
                   <b>Touch:</b> tap the left/right half of the table for the flippers; hold the shooter lane or the LAUNCH button for the plunger.
