@@ -20,6 +20,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/rom/wizard_pinball/internal/ratelimit"
 	"github.com/rom/wizard_pinball/internal/rooms"
 	"github.com/rom/wizard_pinball/internal/scores"
 	"github.com/rom/wizard_pinball/web"
@@ -30,6 +31,10 @@ type config struct {
 	port   int
 	data   string
 	static string
+	// trustProxy keys rate limits on X-Forwarded-For / X-Real-IP.
+	trustProxy bool
+	// healthcheck probes /api/health on addr:port and exits instead of serving.
+	healthcheck bool
 }
 
 func envOr(key, dflt string) string {
@@ -49,7 +54,15 @@ func parseFlags(args []string) (config, error) {
 	fsFlags.StringVar(&c.addr, "addr", envOr("PINBALL_ADDR", "127.0.0.1"), "address (interface) to listen on, e.g. 127.0.0.1, 0.0.0.0 or ::")
 	fsFlags.IntVar(&c.port, "port", defPort, "TCP port to listen on")
 	fsFlags.StringVar(&c.data, "data", envOr("PINBALL_DATA", "data/highscores.json"), "high score file (empty = keep scores in memory)")
+	defTrust := false
+	if v := os.Getenv("PINBALL_TRUST_PROXY"); v != "" {
+		if defTrust, err = strconv.ParseBool(v); err != nil {
+			return c, fmt.Errorf("invalid PINBALL_TRUST_PROXY: %w", err)
+		}
+	}
 	fsFlags.StringVar(&c.static, "static", "", "serve the front-end from this directory instead of the embedded build")
+	fsFlags.BoolVar(&c.trustProxy, "trust-proxy", defTrust, "rate-limit by the client IP in X-Forwarded-For / X-Real-IP (only behind a reverse proxy that sets them)")
+	fsFlags.BoolVar(&c.healthcheck, "healthcheck", false, "check that a server on -addr/-port answers /api/health, then exit 0 (healthy) or 1")
 	fsFlags.Usage = func() {
 		fmt.Fprintf(fsFlags.Output(), "Usage: wizard_pinball [flags]\n\nServes the Wizard Pinball game in the browser.\n\nFlags:\n")
 		fsFlags.PrintDefaults()
@@ -95,11 +108,42 @@ func logRequests(next http.Handler) http.Handler {
 	})
 }
 
+// healthURL is the /api/health URL of a server listening on addr:port,
+// using loopback when it listens on all interfaces.
+func healthURL(addr string, port int) string {
+	switch addr {
+	case "", "0.0.0.0":
+		addr = "127.0.0.1"
+	case "::":
+		addr = "::1"
+	}
+	return "http://" + net.JoinHostPort(addr, strconv.Itoa(port)) + "/api/health"
+}
+
+// healthcheck GETs the health endpoint (for container HEALTHCHECKs in images
+// without curl/wget).
+func healthcheck(url string) error {
+	client := &http.Client{Timeout: 3 * time.Second}
+	resp, err := client.Get(url)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("health check: %s", resp.Status)
+	}
+	return nil
+}
+
 func run(args []string) error {
 	cfg, err := parseFlags(args)
 	if err != nil {
 		return err
 	}
+	if cfg.healthcheck {
+		return healthcheck(healthURL(cfg.addr, cfg.port))
+	}
+	ratelimit.TrustProxy = cfg.trustProxy
 	var static fs.FS
 	if cfg.static != "" {
 		static = os.DirFS(cfg.static)
@@ -147,6 +191,9 @@ func run(args []string) error {
 	log.Printf("Wizard Pinball listening on %s – open http://%s/", ln.Addr(), net.JoinHostPort(host, strconv.Itoa(ln.Addr().(*net.TCPAddr).Port)))
 	if cfg.data != "" {
 		log.Printf("high scores stored in %s", cfg.data)
+	}
+	if cfg.trustProxy {
+		log.Print("trusting X-Forwarded-For / X-Real-IP from the reverse proxy for rate limiting")
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

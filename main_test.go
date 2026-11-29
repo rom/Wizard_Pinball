@@ -50,3 +50,38 @@ func TestMuxServesStaticAndAPI(t *testing.T) {
 		}
 	}
 }
+
+func TestTrustProxyFlag(t *testing.T) {
+	if c, _ := parseFlags(nil); c.trustProxy {
+		t.Fatal("trust-proxy must default to off")
+	}
+	t.Setenv("PINBALL_TRUST_PROXY", "1")
+	if c, _ := parseFlags(nil); !c.trustProxy {
+		t.Fatal("PINBALL_TRUST_PROXY=1 not applied")
+	}
+	if c, _ := parseFlags([]string{"-trust-proxy=false"}); c.trustProxy {
+		t.Fatal("flag should override env")
+	}
+	t.Setenv("PINBALL_TRUST_PROXY", "maybe")
+	if _, err := parseFlags(nil); err == nil {
+		t.Fatal("expected error for invalid PINBALL_TRUST_PROXY")
+	}
+}
+
+func TestHealthcheck(t *testing.T) {
+	if got := healthURL("0.0.0.0", 8080); got != "http://127.0.0.1:8080/api/health" {
+		t.Errorf("healthURL = %s", got)
+	}
+	if got := healthURL("::", 8080); got != "http://[::1]:8080/api/health" {
+		t.Errorf("healthURL = %s", got)
+	}
+	store, _ := scores.Open("")
+	srv := httptest.NewServer(newMux(scores.NewAPI(store), rooms.NewAPI(rooms.NewHub()), fstest.MapFS{}))
+	defer srv.Close()
+	if err := healthcheck(srv.URL + "/api/health"); err != nil {
+		t.Errorf("healthy server: %v", err)
+	}
+	if err := healthcheck(srv.URL + "/nope"); err == nil {
+		t.Error("expected failure for non-200 response")
+	}
+}
