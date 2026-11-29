@@ -92,7 +92,8 @@ export const ACTIONS: { id: Action; label: string }[] = [
   { id: 'nudgeUp', label: 'Nudge up' },
   { id: 'start', label: 'Start game' },
   { id: 'pause', label: 'Pause / resume' },
-  { id: 'mute', label: 'Mute sound' },
+  { id: 'mute', label: 'Mute all sound' },
+  { id: 'music', label: 'Music on / off' },
 ];
 
 export const DEFAULT_KEYS: Record<Action, string[]> = {
@@ -105,6 +106,7 @@ export const DEFAULT_KEYS: Record<Action, string[]> = {
   start: ['Enter', 'Digit1'],
   pause: ['KeyP', 'Escape'],
   mute: ['KeyM'],
+  music: ['KeyN'],
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -124,6 +126,8 @@ export const DEFAULT_SETTINGS: Settings = {
   keys: DEFAULT_KEYS,
   muted: false,
   volume: 0.7,
+  musicEnabled: true,
+  musicVolume: 0.5,
   showTouchHints: true,
 };
 
@@ -191,6 +195,8 @@ export function sanitizeSettings(p: Partial<Settings>): Settings {
     keys,
     muted: typeof p.muted === 'boolean' ? p.muted : d.muted,
     volume: clamp(p.volume, 0, 1, d.volume),
+    musicEnabled: typeof p.musicEnabled === 'boolean' ? p.musicEnabled : d.musicEnabled,
+    musicVolume: clamp(p.musicVolume, 0, 1, d.musicVolume),
     showTouchHints: typeof p.showTouchHints === 'boolean' ? p.showTouchHints : d.showTouchHints,
   };
 }

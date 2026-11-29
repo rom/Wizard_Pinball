@@ -32,7 +32,6 @@ export default function App() {
   const [modal, setModal] = useState<ModalKind>(null);
   const [gameOverScore, setGameOverScore] = useState<number | null>(null);
   const [best, setBest] = useState(() => bestLocal(settings.tableId, settings.difficulty));
-  const [muted, setMuted] = useState(settings.muted);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const compact = useMedia('(max-aspect-ratio: 1/1)');
@@ -77,11 +76,14 @@ export default function App() {
     setBest(bestLocal(settings.tableId, settings.difficulty));
   }, [settings.tableId, settings.difficulty, gameOverScore]);
 
-  // keep mute button in sync with the mute key
+  // the mute / music keys change settings inside the controller
   useEffect(() => {
-    const id = setInterval(() => setMuted(controller.sound.muted), 300);
-    return () => clearInterval(id);
+    controller.onSettingsChanged = (next) => {
+      setSettings(next);
+      saveSettings(next);
+    };
   }, [controller]);
+  const muted = settings.muted;
 
   const updateSettings = useCallback(
     (next: Settings) => {
@@ -89,7 +91,6 @@ export default function App() {
       setSettings(next);
       saveSettings(next);
       controller.applySettings(next);
-      setMuted(next.muted);
       if (structural) {
         setGameOverScore(null);
         if (!menuOpen) setMenuOpen(true);
@@ -103,14 +104,8 @@ export default function App() {
     setModal(m);
   };
 
-  const toggleMute = () => {
-    const m = !controller.sound.muted;
-    controller.setMuted(m);
-    setMuted(m);
-    const next = { ...settings, muted: m };
-    setSettings(next);
-    saveSettings(next);
-  };
+  const toggleMute = () => controller.setMuted(!settings.muted);
+  const toggleMusic = () => controller.setMusicEnabled(!settings.musicEnabled);
 
   const quitToMenu = () => {
     controller.resetTable();
@@ -151,6 +146,15 @@ export default function App() {
           <button className="icon-btn" onClick={toggleMute} aria-label={muted ? 'Unmute' : 'Mute'} aria-pressed={muted} title={`Mute (${k('mute')})`}>
             {muted ? <IconMuted /> : <IconSound />}
           </button>
+          <button
+            className={`icon-btn ${settings.musicEnabled ? '' : 'off'}`}
+            onClick={toggleMusic}
+            aria-label={settings.musicEnabled ? 'Turn music off' : 'Turn music on'}
+            aria-pressed={settings.musicEnabled}
+            title={`Music (${k('music')})`}
+          >
+            <IconMusic />
+          </button>
           <button className="icon-btn" onClick={() => openModal('scores')} aria-label="High scores" title="High scores">
             <IconTrophy />
           </button>
@@ -164,7 +168,7 @@ export default function App() {
       </header>
 
       <main className={`stage ${compact ? 'compact' : ''}`}>
-        <Backbox controller={controller} settings={settings} tableName={table.name} best={best} compact={compact} hasRamps={table.ramps.length > 0} />
+        <Backbox controller={controller} settings={settings} tableName={table.name} best={best} compact={compact} table={table} />
         <div className="table-col">
           <div className="table-wrap" ref={wrapRef}>
             <canvas ref={canvasRef} className="table-canvas" />
@@ -224,7 +228,7 @@ export default function App() {
                   style={{ ['--card-neon' as string]: t.theme.neon }}
                   aria-pressed={t.id === settings.tableId}
                 >
-                  <TablePreview layout={t} settings={settings} height={compact ? 150 : 190} />
+                  <TablePreview layout={t} settings={settings} height={compact ? 120 : 150} />
                   <span className="card-name">{t.name}</span>
                   <span className="card-tag">{t.tagline}</span>
                   <span className="card-best">Best: {bestLocal(t.id, settings.difficulty).toLocaleString('en-US')}</span>
@@ -289,7 +293,7 @@ export default function App() {
                   <b>Nudge:</b> {k('nudgeLeft')} / {k('nudgeUp')} / {k('nudgeRight')} – careful, too many nudges TILT.
                 </li>
                 <li>
-                  <b>Start:</b> {k('start')} · <b>Pause:</b> {k('pause')} · <b>Mute:</b> {k('mute')}
+                  <b>Start:</b> {k('start')} · <b>Pause:</b> {k('pause')} · <b>Mute:</b> {k('mute')} · <b>Music:</b> {k('music')}
                 </li>
                 <li>
                   <b>Touch:</b> tap the left/right half of the table for the flippers; hold the shooter lane or the LAUNCH button for the plunger.
@@ -301,7 +305,9 @@ export default function App() {
               <ul>
                 <li>Light all top rollover lanes to raise the end-of-ball bonus multiplier. Flippers rotate the lit lanes.</li>
                 <li>Knock down all three drop targets for the target bank bonus (grows with each completion).</li>
-                <li>Bank completions, ramp shots and saucers advance multiball. During multiball everything scores double and ramps/saucers award a JACKPOT.</li>
+                <li>Bank and stand-up group completions, ramp shots, saucers, toys and the captive ball advance multiball. During multiball everything scores double and ramps, saucers and toys award a JACKPOT.</li>
+                <li>On tables with a ball lock, those shots light the LOCK instead. Shoot the lock saucer to lock balls; when enough are locked, multiball starts.</li>
+                <li>Spinners score for every revolution, stand-up targets stay up and light, and the dragon has to be hit several times to defeat it.</li>
                 <li>A ball drained in the ball-save window is returned. Outlanes are dangerous – return lanes feed the flippers.</li>
                 <li>The game ends when your last ball drains. Beat the high score to enter your name.</li>
               </ul>
@@ -334,6 +340,13 @@ const IconMuted = () => (
   <svg {...svg}>
     <path d="M4 9v6h4l5 4V5L8 9z" />
     <path d="M17 9l5 6M22 9l-5 6" />
+  </svg>
+);
+const IconMusic = () => (
+  <svg {...svg}>
+    <path d="M9 18V5l11-2v13" />
+    <circle cx="6" cy="18" r="3" />
+    <circle cx="17" cy="16" r="3" />
   </svg>
 );
 const IconTrophy = () => (

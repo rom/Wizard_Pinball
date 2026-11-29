@@ -20,7 +20,7 @@ export interface Theme {
   /** Colour for rubber parts (slings, posts). */
   rubber: string;
   /** Pattern drawn on the playfield art. */
-  pattern: 'stars' | 'grid' | 'runes' | 'waves';
+  pattern: 'stars' | 'grid' | 'runes' | 'waves' | 'hex' | 'gears';
 }
 
 export interface BumperDef extends Pt {
@@ -78,6 +78,54 @@ export interface UpperFlipperDef extends Pt {
   length: number;
 }
 
+/** A group of stand-up (stationary) targets. Lit when hit; completing the group scores a bonus. */
+export interface StandupGroupDef {
+  targets: Pt[];
+  /** Angle of the target faces in radians (0 = faces down the table). */
+  angle: number;
+  label?: string;
+}
+
+/** A spinner: a flat plate hung across a lane that spins when the ball rolls through. */
+export interface SpinnerDef extends Pt {
+  /** Direction of the plate across the lane (0 = horizontal). */
+  angle: number;
+  width: number;
+}
+
+/** A moving target that patrols back and forth and has to be hit several times. */
+export interface BashToyDef extends Pt {
+  kind: 'bash';
+  /** Axis of travel in radians (0 = left/right). */
+  axis: number;
+  range: number;
+  /** Seconds for one full back-and-forth. */
+  period: number;
+  hitsToDefeat: number;
+  name: string;
+}
+
+/** A ball held in a short channel by a slide joint; knock it to the top to score. */
+export interface CaptiveToyDef extends Pt {
+  kind: 'captive';
+  /** How far up the channel the captive ball can travel. */
+  travel: number;
+}
+
+/** A spinning magnetic disc that whips the ball sideways. */
+export interface VortexToyDef extends Pt {
+  kind: 'vortex';
+  r: number;
+  strength: number;
+}
+
+export type ToyDef = BashToyDef | CaptiveToyDef | VortexToyDef;
+
+export interface LockDef {
+  /** Index of the saucer that locks balls when the lock is lit. */
+  saucer: number;
+}
+
 export interface LowerDef {
   /** Gap between the flipper tips at rest. */
   flipperGap: number;
@@ -105,6 +153,11 @@ export interface TableLayout {
   walls: WallDef[];
   posts: PostDef[];
   upperFlippers: UpperFlipperDef[];
+  standups?: StandupGroupDef[];
+  spinners?: SpinnerDef[];
+  toys?: ToyDef[];
+  /** Ball lock for multiball: qualifying shots light the lock, the lock saucer locks balls. */
+  lock?: LockDef;
 }
 
 export type Difficulty = 'superEasy' | 'easy' | 'normal' | 'hard' | 'superHard' | 'insane';
@@ -118,7 +171,8 @@ export type Action =
   | 'nudgeUp'
   | 'start'
   | 'pause'
-  | 'mute';
+  | 'mute'
+  | 'music';
 
 export type TiltPenalty = 'off' | 'loseBall' | 'endGame';
 
@@ -141,6 +195,8 @@ export interface Settings {
   keys: Record<Action, string[]>;
   muted: boolean;
   volume: number; // 0..1
+  musicEnabled: boolean;
+  musicVolume: number; // 0..1
   showTouchHints: boolean;
 }
 

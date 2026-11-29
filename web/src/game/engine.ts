@@ -1,4 +1,4 @@
-import { Body, Box, Chain, Circle, Contact, Edge, Fixture, Polygon, Settings as PlanckSettings, Vec2, World } from 'planck';
+import { Body, Box, Chain, Circle, Contact, Edge, Fixture, Polygon, PrismaticJoint, Settings as PlanckSettings, Vec2, World } from 'planck';
 import {
   ARCH,
   BALL_R,
@@ -25,9 +25,9 @@ import {
   v,
 } from './geometry';
 import { DIFFICULTY_PRESETS } from './settings';
-import { FLIPPER_REST, FLIPPER_UP, buildLower, laneGuides, targetCorners } from './tables';
+import { FLIPPER_REST, FLIPPER_UP, buildLower, laneGuides, standupCorners, targetCorners } from './tables';
 import type { FlipperGeom, LowerGeom, SlingGeom, ZoneGeom } from './tables';
-import type { DifficultyPreset, Pt, Settings, TableLayout } from './types';
+import type { BashToyDef, CaptiveToyDef, DifficultyPreset, Pt, Settings, SpinnerDef, StandupGroupDef, TableLayout, ToyDef, VortexToyDef } from './types';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -58,6 +58,14 @@ export const BASE_POINTS = {
   saucer: 7500,
   jackpot: 100000,
   kickback: 500,
+  standup: 1500,
+  standupGroup: 20000,
+  spinner: 100,
+  toyHit: 2500,
+  toyDefeat: 50000,
+  captive: 10000,
+  vortex: 500,
+  lock: 15000,
 };
 
 export type SoundName =
@@ -88,7 +96,16 @@ export type SoundName =
   | 'gameOver'
   | 'start'
   | 'kickback'
-  | 'outlane';
+  | 'outlane'
+  | 'standup'
+  | 'standupGroup'
+  | 'spinner'
+  | 'toyHit'
+  | 'toyDefeat'
+  | 'captive'
+  | 'vortex'
+  | 'lock'
+  | 'lockLit';
 
 export interface EngineHooks {
   sound(name: SoundName, volume?: number): void;
@@ -98,7 +115,8 @@ export interface EngineHooks {
 export type Phase = 'attract' | 'playing' | 'bonus' | 'gameOver';
 
 interface UD {
-  kind: 'wall' | 'rubber' | 'bumper' | 'sling' | 'target' | 'flipper' | 'plunger' | 'gate' | 'post' | 'ramp' | 'ball';
+  kind: 'wall' | 'rubber' | 'bumper' | 'sling' | 'target' | 'flipper' | 'plunger' | 'gate' | 'post' | 'ramp' | 'ball' | 'standup' | 'toy' | 'captive';
+  group?: number;
   index?: number;
 }
 
@@ -163,6 +181,33 @@ export interface HudSnapshot {
   bankCompletions: number;
   rampShots: number;
   kickbackLit: boolean;
+  /** '1'/'0' per stand-up, groups separated by '|'. */
+  standupsLit: string;
+  spinnerRevs: number;
+  toyHits: number;
+  toysDefeated: number;
+  captiveHits: number;
+  hasLock: boolean;
+  lockLit: boolean;
+  locks: number;
+  locksNeeded: number;
+}
+
+export interface SpinnerState {
+  def: SpinnerDef;
+  angle: number;
+  w: number;
+  revs: number;
+}
+
+export interface ToyState {
+  def: ToyDef;
+  body: Body | null;
+  joint: PrismaticJoint | null;
+  hits: number;
+  armed: boolean;
+  /** Bash toy: start time offset of the patrol. */
+  phase: number;
 }
 
 interface Rng {
@@ -202,6 +247,10 @@ export class PinballEngine {
   balls: Ball[] = [];
   plunger!: Body;
   targetBodies: Body[] = [];
+  standups: StandupGroupDef[];
+  standupLit: boolean[][];
+  spinners: SpinnerState[];
+  toys: ToyState[] = [];
 
   // Time and loop
   time = 0;
@@ -244,6 +293,13 @@ export class PinballEngine {
   private extraBallAwarded = false;
   private lastRampTime = -100;
   rampShots = 0;
+  spinnerRevs = 0;
+  toyHits = 0;
+  toysDefeated = 0;
+  captiveHits = 0;
+  lockLit = false;
+  locks = 0;
+  private standupResetAt: number[] = [];
   kickbackLit = false;
   private kickbackCooldown: Record<string, number> = {};
   ballsDrained = 0;
@@ -266,6 +322,10 @@ export class PinballEngine {
     this.preset = DIFFICULTY_PRESETS[settings.difficulty];
     this.lower = buildLower(layout.lower, this.preset.flipperLengthScale);
     this.lanes = layout.topLanes.xs.map(() => false);
+    this.standups = layout.standups ?? [];
+    this.standupLit = this.standups.map((g) => g.targets.map(() => false));
+    this.standupResetAt = this.standups.map(() => -1);
+    this.spinners = (layout.spinners ?? []).map((def) => ({ def, angle: 0, w: 0, revs: 0 }));
     this.world = new World({ gravity: Vec2(0, this.preset.gravity) });
     this.boundary = [v(PF_LEFT, BOTTOM), v(PF_LEFT, ARCH.cy), ...archPoints(48).slice(1, -1), v(OUTER_RIGHT, ARCH.cy), v(OUTER_RIGHT, BOTTOM)];
     this.buildWorld();
@@ -339,6 +399,16 @@ export class PinballEngine {
       });
       this.targetBodies.push(body);
     });
+
+    // Stand-up targets (stationary)
+    this.standups.forEach((g, gi) => {
+      g.targets.forEach((t, i) => {
+        wallFix(new Polygon(standupCorners(t, g.angle).map((p) => Vec2(p.x, p.y))), { kind: 'standup', group: gi, index: i }, 0.3, 0.2);
+      });
+    });
+
+    // Toys
+    for (const def of this.layout.toys ?? []) this.toys.push(this.buildToy(def, walls));
 
     // Ramps: rails on the ramp layer + short floor flaps at the entrance.
     for (const r of this.layout.ramps) {
@@ -432,6 +502,45 @@ export class PinballEngine {
     });
   }
 
+  private buildToy(def: ToyDef, ground: Body): ToyState {
+    const st: ToyState = { def, body: null, joint: null, hits: 0, armed: true, phase: 0 };
+    if (def.kind === 'bash') {
+      const body = this.world.createBody({ type: 'kinematic', position: Vec2(def.x, def.y) });
+      body.createFixture({
+        shape: new Box(0.95, 0.55),
+        restitution: 0.45,
+        friction: 0.2,
+        filterCategoryBits: CAT_WALL,
+        filterMaskBits: 0xffff,
+        userData: { kind: 'toy', index: this.toys.length } satisfies UD,
+      });
+      st.body = body;
+    } else if (def.kind === 'captive') {
+      const body = this.world.createBody({ type: 'dynamic', position: Vec2(def.x, def.y), bullet: true, linearDamping: 0.3, allowSleep: false });
+      body.createFixture({
+        shape: new Circle(Vec2(0, 0), BALL_R),
+        density: 1,
+        friction: 0.1,
+        restitution: 0.3,
+        filterCategoryBits: CAT_WALL,
+        filterMaskBits: 0xffff,
+        userData: { kind: 'captive', index: this.toys.length } satisfies UD,
+      });
+      body.setFixedRotation(true);
+      const joint = new PrismaticJoint(
+        { enableLimit: true, lowerTranslation: 0, upperTranslation: def.travel },
+        ground,
+        body,
+        Vec2(def.x, def.y),
+        Vec2(0, -1),
+      );
+      this.world.createJoint(joint);
+      st.body = body;
+      st.joint = joint;
+    }
+    return st;
+  }
+
   private gateSide(p: Pt): number {
     const { a, b } = this.gate;
     return (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
@@ -521,6 +630,14 @@ export class PinballEngine {
     this.pendingLaunches = 0;
     this.bankCompletions = 0;
     this.rampShots = 0;
+    this.spinnerRevs = 0;
+    this.toyHits = 0;
+    this.toysDefeated = 0;
+    this.captiveHits = 0;
+    this.lockLit = false;
+    this.locks = 0;
+    this.standupLit = this.standups.map((g) => g.targets.map(() => false));
+    this.toys.forEach((t) => (t.hits = 0));
     this.extraBallAwarded = false;
     this.endGameAfterBall = false;
     this.ballsDrained = 0;
@@ -671,17 +788,57 @@ export class PinballEngine {
     this.bankResetAt = -1;
   }
 
+  get hasLock(): boolean {
+    return !!this.layout.lock && this.settings.multiball;
+  }
+
+  get locksNeeded(): number {
+    return Math.max(1, this.settings.multiballBalls - 1);
+  }
+
+  /** A qualifying shot: advances multiball, or lights the lock on tables with a ball lock. */
   private bumpMultiballProgress(): void {
     if (!this.settings.multiball || this.multiballActive) return;
+    if (this.hasLock) {
+      if (!this.lockLit) {
+        this.lockLit = true;
+        this.flashes['lockLit'] = this.time;
+        this.hooks.sound('lockLit');
+        this.message('LOCK IS LIT', 'Shoot the lock saucer', 2);
+      }
+      return;
+    }
     this.multiballProgress++;
     if (this.multiballProgress >= this.settings.multiballTrigger) {
       this.multiballProgress = 0;
-      this.multiballActive = true;
-      this.pendingLaunches += this.settings.multiballBalls - 1;
-      this.ballSaveUntil = Math.max(this.ballSaveUntil, this.time + 6);
-      this.hooks.sound('multiball');
-      this.message('MULTIBALL!', 'Ramps & saucers score JACKPOT', 3);
-      this.flashes['multiball'] = this.time;
+      this.startMultiball(this.settings.multiballBalls - 1);
+    }
+  }
+
+  private startMultiball(extraBalls: number): void {
+    this.multiballActive = true;
+    this.pendingLaunches += extraBalls;
+    this.ballSaveUntil = Math.max(this.ballSaveUntil, this.time + 6);
+    this.hooks.sound('multiball');
+    this.message('MULTIBALL!', 'Ramps, saucers & toys score JACKPOT', 3);
+    this.flashes['multiball'] = this.time;
+  }
+
+  /** Lock the ball in the lock saucer (virtual lock: a new ball is served). */
+  private lockBall(ball: Ball, at: Pt): void {
+    this.lockLit = false;
+    this.locks++;
+    this.flashes['lock'] = this.time;
+    this.award(BASE_POINTS.lock, v(at.x, at.y - 1.2), this.layout.theme.accent, 1000);
+    this.pendingLaunches++;
+    this.removeBall(ball);
+    if (this.locks >= this.locksNeeded) {
+      const n = this.locks;
+      this.locks = 0;
+      this.startMultiball(n);
+    } else {
+      this.hooks.sound('lock');
+      this.message(`BALL ${this.locks} LOCKED`, `${this.locksNeeded - this.locks} more for multiball`, 2.2);
     }
   }
 
@@ -804,10 +961,13 @@ export class PinballEngine {
     this.updateFlippers(dt);
     this.updatePlunger(dt);
     this.updateHeldBalls();
+    this.updateToys(dt);
 
     this.world.step(dt, 8, 3);
 
     this.processContacts();
+    this.updateSpinners(dt);
+    this.checkCaptives();
     this.updateBalls(dt);
     this.updateTimers();
   }
@@ -946,6 +1106,15 @@ export class PinballEngine {
           }
           break;
         }
+        case 'standup':
+          this.onStandup(other.group ?? 0, other.index ?? 0, c.speed);
+          break;
+        case 'toy':
+          this.onToyHit(other.index ?? 0, c.speed, v(p.x, p.y));
+          break;
+        case 'captive':
+          if (c.speed > 4) this.hooks.sound('wall', Math.min(1, c.speed / 60));
+          break;
         case 'post':
         case 'rubber':
           if (c.speed > 6) this.hooks.sound('rubber', Math.min(1, c.speed / 60));
@@ -1017,6 +1186,9 @@ export class PinballEngine {
         this.checkRampEntry(ball, pos, vv);
         this.checkZones(ball, pos, vv);
         this.checkSaucers(ball, pos, speed);
+        if (!ball.alive) continue;
+        this.checkSpinners(ball, pos, vv);
+        this.checkVortex(ball, pos, dt);
       } else {
         this.checkRampProgress(ball, pos);
       }
@@ -1168,12 +1340,166 @@ export class PinballEngine {
     }
   }
 
+  // ------------------------------------------------------------------ stand-ups, spinners, toys
+  private onStandup(gi: number, i: number, speed: number): void {
+    const g = this.standups[gi];
+    if (!g || speed < 2) return;
+    const key = `standup-${gi}-${i}`;
+    if (this.time - (this.flashes[key] ?? -1) < 0.15) return;
+    this.flashes[key] = this.time;
+    const t = g.targets[i];
+    this.award(BASE_POINTS.standup, v(t.x, t.y - 0.9), this.layout.theme.accent, 300);
+    this.hooks.sound('standup');
+    if (this.standupLit[gi][i] || this.standupResetAt[gi] > 0) return;
+    this.standupLit[gi][i] = true;
+    if (this.standupLit[gi].every(Boolean)) {
+      this.flashes[`standupGroup-${gi}`] = this.time;
+      const mid = g.targets[Math.floor(g.targets.length / 2)];
+      this.award(BASE_POINTS.standupGroup, v(mid.x, mid.y - 1.6), '#ffe35c', 3000);
+      this.hooks.sound('standupGroup');
+      this.message(g.label ? `${g.label} COMPLETE` : 'TARGETS COMPLETE', `+${(BASE_POINTS.standupGroup * this.preset.scoreMultiplier).toLocaleString('en-US')}`, 1.8);
+      this.standupResetAt[gi] = this.time + 1.0;
+      this.bumpMultiballProgress();
+    }
+  }
+
+  private checkSpinners(ball: Ball, pos: Pt, vel: Pt): void {
+    const prev = ball.trail.length > 1 ? ball.trail[ball.trail.length - 2] : null;
+    if (!prev) return;
+    for (const sp of this.spinners) {
+      const d = sp.def;
+      const dir = v(Math.cos(d.angle), Math.sin(d.angle));
+      const n = v(-dir.y, dir.x);
+      const s0 = dot(sub(prev, d), n);
+      const s1 = dot(sub(pos, d), n);
+      if (s0 === 0 || Math.sign(s0) === Math.sign(s1)) continue;
+      if (Math.abs(dot(sub(pos, d), dir)) > d.width / 2 + 0.1) continue;
+      const through = Math.abs(dot(vel, n));
+      const w = Math.min(90, through * 1.5) * Math.sign(dot(vel, n) || 1);
+      if (Math.abs(w) > Math.abs(sp.w)) sp.w = w;
+      this.hooks.sound('spinner', 0.6);
+    }
+  }
+
+  private updateSpinners(dt: number): void {
+    this.spinners.forEach((sp, i) => {
+      if (sp.w === 0) return;
+      const before = Math.floor(sp.angle / Math.PI);
+      sp.angle += sp.w * dt;
+      sp.w *= Math.exp(-1.4 * dt);
+      if (Math.abs(sp.w) < 1.2) {
+        // settle to the nearest hanging position
+        sp.w = 0;
+        sp.angle = Math.round(sp.angle / Math.PI) * Math.PI;
+      }
+      const after = Math.floor(sp.angle / Math.PI);
+      if (after !== before) {
+        sp.revs++;
+        this.spinnerRevs++;
+        this.flashes[`spinner-${i}`] = this.time;
+        const pts = this.award(BASE_POINTS.spinner, null, '#fff', 20);
+        if (pts > 0 && sp.revs % 5 === 0) this.popups.push({ x: sp.def.x, y: sp.def.y - 1, text: `SPIN ${sp.revs}`, color: this.layout.theme.accent, born: this.time });
+        this.hooks.sound('spinner', 0.5);
+      }
+    });
+  }
+
+  /** Position of a bash toy at the current time. */
+  toyPosition(t: ToyState): Pt {
+    const d = t.def as BashToyDef;
+    const k = Math.sin(((this.time - t.phase) / d.period) * Math.PI * 2) * d.range;
+    return v(d.x + Math.cos(d.axis) * k, d.y + Math.sin(d.axis) * k);
+  }
+
+  private updateToys(dt: number): void {
+    for (const t of this.toys) {
+      if (t.def.kind !== 'bash' || !t.body) continue;
+      // next position one step ahead → velocity for the kinematic body
+      this.time += dt;
+      const target = this.toyPosition(t);
+      this.time -= dt;
+      const p = t.body.getPosition();
+      t.body.setLinearVelocity(Vec2((target.x - p.x) / dt, (target.y - p.y) / dt));
+    }
+  }
+
+  private onToyHit(i: number, speed: number, at: Pt): void {
+    const t = this.toys[i];
+    if (!t || t.def.kind !== 'bash' || speed < 3) return;
+    const key = `toy-${i}`;
+    if (this.time - (this.flashes[key] ?? -1) < 0.25) return;
+    this.flashes[key] = this.time;
+    if (this.tilted || this.phase !== 'playing') return;
+    t.hits++;
+    this.toyHits++;
+    const d = t.def;
+    this.award(BASE_POINTS.toyHit, v(at.x, at.y - 1), this.layout.theme.glow, 500);
+    if (t.hits >= d.hitsToDefeat) {
+      t.hits = 0;
+      this.toysDefeated++;
+      this.flashes[`toyDefeat-${i}`] = this.time;
+      this.award(BASE_POINTS.toyDefeat, v(d.x, d.y - 2), '#ffe35c', 5000);
+      this.hooks.sound('toyDefeat');
+      this.message(`${d.name} DEFEATED!`, '', 2.2);
+      if (this.multiballActive) this.jackpot(v(d.x, d.y));
+      else this.bumpMultiballProgress();
+    } else {
+      this.hooks.sound('toyHit');
+      this.message(`${d.name} HIT`, `${d.hitsToDefeat - t.hits} more to defeat`, 1.2);
+    }
+  }
+
+  private checkCaptives(): void {
+    this.toys.forEach((t, i) => {
+      if (t.def.kind !== 'captive' || !t.joint) return;
+      const d = t.def as CaptiveToyDef;
+      const tr = t.joint.getJointTranslation();
+      if (t.armed && tr > d.travel - 0.45) {
+        t.armed = false;
+        t.hits++;
+        this.captiveHits++;
+        this.flashes[`captive-${i}`] = this.time;
+        this.award(BASE_POINTS.captive, v(d.x - 1.2, d.y - d.travel), this.layout.theme.accent, 2000);
+        this.hooks.sound('captive');
+        this.message('CAPTIVE BALL!', '', 1.4);
+        if (this.multiballActive) this.jackpot(v(d.x, d.y - d.travel));
+        else if (t.hits % 2 === 0) this.bumpMultiballProgress();
+      } else if (!t.armed && tr < 1.0) t.armed = true;
+    });
+  }
+
+  private checkVortex(ball: Ball, pos: Pt, dt: number): void {
+    this.toys.forEach((t, i) => {
+      if (t.def.kind !== 'vortex') return;
+      const d = t.def as VortexToyDef;
+      const rel = sub(pos, d);
+      const dist = len(rel);
+      const inside = dist < d.r;
+      if (this.inZone(ball, `vortex-${i}`, inside)) {
+        this.flashes[`vortex-${i}`] = this.time;
+        this.award(BASE_POINTS.vortex, v(d.x, d.y - d.r - 0.4), this.layout.theme.accent, 100);
+        this.hooks.sound('vortex', 0.6);
+      }
+      if (!inside || dist < 0.05 || this.tilted) return;
+      // counter-clockwise (on screen) tangential push, strongest near the rim
+      const tan = v(rel.y / dist, -rel.x / dist);
+      const k = d.strength * dt * (0.4 + 0.6 * (dist / d.r));
+      const vel = ball.body.getLinearVelocity();
+      ball.body.setLinearVelocity(Vec2(vel.x + tan.x * k, vel.y + tan.y * k));
+    });
+  }
+
   private checkSaucers(ball: Ball, pos: Pt, speed: number): void {
     if (this.time < ball.ejectCooldownUntil) return;
     this.layout.saucers.forEach((s, i) => {
-      if (ball.held) return;
+      if (ball.held || !ball.alive) return;
       if (len(sub(pos, s)) < 0.55 && speed < 75) {
         if (this.balls.some((b) => b.held && b.held.saucer === i)) return;
+        if (this.layout.lock?.saucer === i && this.lockLit && this.hasLock && !this.multiballActive && !this.tilted) {
+          this.hooks.sound('saucer');
+          this.lockBall(ball, s);
+          return;
+        }
         ball.held = { saucer: i, until: this.time + 1.1 };
         ball.body.setGravityScale(0);
         ball.body.setLinearVelocity(Vec2(0, 0));
@@ -1199,6 +1525,12 @@ export class PinballEngine {
       if (blocked) this.bankResetAt = this.time + 0.3;
       else this.resetTargets();
     }
+    this.standupResetAt.forEach((at, gi) => {
+      if (at > 0 && this.time >= at) {
+        this.standupResetAt[gi] = -1;
+        this.standupLit[gi] = this.standupLit[gi].map(() => false);
+      }
+    });
     // Deactivate targets that were dropped (outside the world step)
     this.targetsDown.forEach((d, i) => {
       if (d && this.targetBodies[i].isActive()) this.targetBodies[i].setActive(false);
@@ -1249,6 +1581,15 @@ export class PinballEngine {
       bankCompletions: this.bankCompletions,
       rampShots: this.rampShots,
       kickbackLit: this.kickbackLit,
+      standupsLit: this.standupLit.map((g) => g.map((l) => (l ? '1' : '0')).join('')).join('|'),
+      spinnerRevs: this.spinnerRevs,
+      toyHits: this.toyHits,
+      toysDefeated: this.toysDefeated,
+      captiveHits: this.captiveHits,
+      hasLock: this.hasLock,
+      lockLit: this.lockLit,
+      locks: this.locks,
+      locksNeeded: this.locksNeeded,
     };
   }
 

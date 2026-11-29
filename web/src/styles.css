@@ -127,6 +127,10 @@ button {
   transition: background 0.15s, border-color 0.15s, box-shadow 0.15s;
 }
 
+.icon-btn.off {
+  opacity: 0.45;
+}
+
 .icon-btn:hover {
   background: rgba(255, 255, 255, 0.1);
   border-color: var(--neon);
@@ -539,6 +543,11 @@ button {
   box-shadow: 0 0 10px var(--accent);
 }
 
+.pf-status .dots.s i.on {
+  background: var(--neon);
+  box-shadow: 0 0 10px var(--neon);
+}
+
 .pf-status .dots.t i.on {
   background: var(--glow);
   box-shadow: 0 0 10px var(--glow);
@@ -704,16 +713,16 @@ button {
 
 .table-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
 }
 
 .table-card {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 12px 10px;
+  gap: 3px;
+  padding: 10px 8px;
   border-radius: 14px;
   border: 1px solid rgba(255, 255, 255, 0.08);
   background: rgba(255, 255, 255, 0.03);

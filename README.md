@@ -14,13 +14,15 @@ A small **Go** server serves the game and keeps a shared high-score list.
 - **Physics:** gravity (table slope), momentum, bouncing, friction and rolling resistance.
   The flippers are driven by angular velocity, so a moving flipper really hits the ball.
   Balls use continuous collision detection (bullet mode, 240 Hz fixed time step), so fast balls cannot pass through walls or flippers.
-- **Two independent flippers**, plus an upper flipper on *Starfall Arcade*.
+- **Two independent flippers**, plus upper flippers on some tables (up to four flippers in total). Each upper flipper follows the button for its side.
 - **Spring-loaded plunger:** hold to pull it back, release to launch through a dedicated shooter lane.
   A one-way gate stops the ball rolling back into the lane.
 - **Playfield:** three or more pop bumpers, two slingshots, top rollover lanes, a bank of three drop targets, return lanes (inlanes) feeding the flippers, side outlanes and a central drain.
-  Some tables add ramps, kick-out saucers and orbit lanes.
-- **Four table layouts**, each with a different number and placement of bumpers, targets, lanes, ramps and drains.
+  Some tables add ramps, kick-out saucers, orbit lanes, **stand-up targets**, **spinners** and **toys**: a patrolling dragon you have to hit several times, a captive ball and a spinning vortex disc.
+- **Seven table layouts**, each with a different number and placement of flippers, bumpers, targets, lanes, ramps, toys and drains.
+- **Multiball:** by advancing multiball, or on some tables by **locking balls** in a lock saucer.
 - **Rules:** a configurable number of balls (3 by default), end-of-ball bonus with a multiplier, a target bank bonus, multiball with jackpots, ball save, extra ball, tilt, and a game-over screen.
+- **Background music:** a synthesized soundtrack that plays in a different key on each table, pauses with the game and speeds up during multiball. It has its own on/off button and volume.
 - **Feedback:** synthesized sound effects (no audio files), flashing lamps and inserts, a dot-matrix-style score display, floating score pop-ups, particles, and bumper and slingshot animations.
 - **High scores:** saved on this device (localStorage) and on the server.
 - **Settings:** six difficulty levels, rules and scoring, balls per game, multiball, bonuses, game-over (tilt) conditions, key remapping, and sound.
@@ -86,7 +88,8 @@ The binary is self-contained, so you can copy it to another machine and run it t
 | Nudge left / up / right | Z / X / `/`      | –                                                     |
 | Start game      | Enter, 1                 | **Start game** button                                 |
 | Pause / resume  | P, Esc                   | Pause button in the top bar                           |
-| Mute            | M                        | Speaker button in the top bar                         |
+| Mute all sound  | M                        | Speaker button in the top bar                         |
+| Music on / off  | N                        | Music-note button in the top bar                      |
 
 Every action can have two keys, and you can change them in **Settings → Controls**: click a slot, then press the new key.
 On touch devices, a **◀ FLIP / LAUNCH / FLIP ▶** bar appears under the table.
@@ -105,10 +108,17 @@ The game pauses automatically when the window loses focus.
 | Outlane              | 5,000                                     | …but the ball usually drains |
 | Ramp                 | 15,000 (×2 combo within 5 s)              | Advances multiball |
 | Saucer (kick-out)    | 7,500                                     | Holds the ball briefly, then ejects it. Advances multiball |
-| Jackpot              | 100,000                                   | Ramps and saucers during multiball |
+| Stand-up target      | 1,500                                     | Stays up and lights. Light the whole group for 20,000 |
+| Spinner              | 100 per revolution                        | A hard shot through the lane spins it for several seconds |
+| Moving toy (dragon)  | 2,500 per hit, 50,000 when defeated       | Patrols back and forth. Defeating it advances multiball |
+| Captive ball         | 10,000                                    | Knock it to the top of its channel. Every second hit advances multiball |
+| Vortex disc          | 500                                       | Whips the ball sideways when it rolls across |
+| Ball lock            | 15,000                                    | Lock-saucer shot while the lock is lit |
+| Jackpot              | 100,000                                   | Ramps, saucers, toys and the captive ball during multiball |
 
 - **End-of-ball bonus:** switches you hit add to the bonus. When the ball drains, the bonus is multiplied by the bonus multiplier (2× to 5×) and added to your score.
-- **Multiball:** completing the target bank, ramp shots and saucer captures all advance multiball. After the set number of shots (3 by default), extra balls launch automatically. Everything scores double until only one ball is left.
+- **Multiball:** completing the target bank or a stand-up group, ramp shots, saucer captures, defeating a toy and the captive ball all advance multiball. After the set number of shots (3 by default), extra balls launch automatically. Everything scores double until only one ball is left.
+- **Ball lock** (*Dragon's Keep*, *Arcane Carnival*): on these tables a qualifying shot **lights the lock** instead. Shoot the lock saucer while it is lit to lock a ball, and a new ball is served. Once enough balls are locked (multiball size − 1), they are all released together and multiball starts.
 - **Ball save:** a ball that drains shortly after launch is returned. The length depends on difficulty and can be changed in the settings.
 - **Tilt:** nudging moves the ball, but too much nudging gives two warnings, then TILT. On tilt the flippers go dead and the bonus is lost. Depending on the settings, the tilt either costs the ball or ends the game.
 - **Extra ball:** optional, awarded at a score threshold you choose.
@@ -135,6 +145,9 @@ A steeper slope means more gravity and faster play. Shorter flippers leave a wid
 | **Crystal Cavern**  | 4 top lanes, 4 bumpers, a side target bank, a right ramp and a left saucer |
 | **Starfall Arcade** | 5-bumper cluster, an angled target bank, a left ramp, an upper flipper and the widest drain |
 | **Thunder Forge**   | No ramps, twin saucers, a left orbit, a target bank on the right wall and wide outlanes |
+| **Dragon's Keep**   | 4 flippers, a patrolling **dragon** toy, a left orbit with a **spinner**, 2 stand-up groups, a right ramp and **ball-lock multiball** |
+| **Clockwork Observatory** | 3 flippers, a **captive ball**, a **vortex disc**, **two spinners** and 3 stand-up groups (9 targets) |
+| **Arcane Carnival** | 4 flippers, **two ramps** with spinners at their entrances, 2 stand-up groups and **ball-lock multiball** |
 
 ### Settings
 
@@ -143,7 +156,7 @@ Open **Settings** (gear icon) from the menu or while paused.
 - **Gameplay:** table, difficulty, balls per game (1–9), ball save, plunger power, touch hints.
 - **Rules & scoring:** multiball on/off, number of balls (2–4), shots needed to start it, end-of-ball bonus, target bank bonus value, maximum bonus multiplier, extra-ball score, tilt penalty (off / lose ball / end game).
 - **Controls:** remap every action, two keys each.
-- **Sound:** mute and volume.
+- **Sound:** mute, sound-effect volume, background music on/off and music volume.
 
 Settings, local high scores and your player name are stored in the browser (localStorage).
 
@@ -184,6 +197,7 @@ web/src/game/engine.ts     Physics world (planck.js) and game rules
 web/src/game/tables.ts     Table layouts + generator for flippers/slings/lanes
 web/src/game/renderer.ts   Canvas renderer (cached static layers, lights, particles)
 web/src/game/audio.ts      Web Audio synthesized sound effects
+web/src/game/music.ts      Procedural background music (scheduled synth track)
 web/src/game/controller.ts Game loop, keyboard / touch input, pause handling
 web/src/ui/                React UI: backbox, menus, settings, high scores
 web/src/game/__tests__/    Headless simulation tests
@@ -206,5 +220,7 @@ Names are cleaned (letters, digits, ` _.-!`, at most 12 characters). Table ids a
 - **Time step:** the simulation advances in fixed 1/240 s steps from an accumulator. A long frame is limited to 50 ms, so a slow frame never makes the ball jump. Pausing and resuming throw away the time that passed.
 - **Flippers:** kinematic bodies. Each step sets their angular velocity so they reach their target angle, which makes the solver pass the flipper's speed on to the ball.
 - **Bumpers and slingshots:** they add an impulse on contact, with a little random variation (as on a real machine). The variation also stops the ball from bouncing between the two slingshots forever.
+- **Spinners** are checked geometrically: when a ball crosses the spinner line, the plate's spin rate is set from the ball's speed through it. The spin then slows down until the plate hangs still.
+- **Toys:** the dragon is a kinematic body moved along its patrol path, so hits bounce realistically. The captive ball is a dynamic ball on a prismatic (slide) joint that limits it to its channel. The vortex adds tangential velocity to a ball rolling over it.
 - **Ramps:** each ramp is a separate collision layer. A ball entering a ramp only collides with the ramp rails until it leaves at the exit, or rolls back out of the entrance.
 - **Safety net:** a ball found outside the cabinet is put back in the shooter lane, and counted. The stress tests require that this never happens.

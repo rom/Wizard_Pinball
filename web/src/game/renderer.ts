@@ -1,7 +1,7 @@
 import { BALL_R, CX, OUTER_RIGHT, PF_RIGHT, SHOOTER, TABLE_H, TABLE_W, archY, mirror, v } from './geometry';
 import type { PinballEngine } from './engine';
-import { laneGuides, targetCorners } from './tables';
-import type { Pt, TableLayout } from './types';
+import { laneGuides, standupCorners, targetCorners } from './tables';
+import type { BashToyDef, CaptiveToyDef, Pt, TableLayout, VortexToyDef } from './types';
 
 const FONT = "'Orbitron', 'Rajdhani', system-ui, sans-serif";
 const NUM_FONT = "'Audiowide', 'Orbitron', system-ui, sans-serif";
@@ -130,11 +130,15 @@ export class Renderer {
     this.drawLights(ctx, t);
     this.drawSlings(ctx, t);
     this.drawTargets(ctx, t);
+    this.drawStandups(ctx, t);
+    this.drawToys(ctx, t);
     this.drawBumpers(ctx, t);
     this.drawSaucers(ctx, t);
+    this.drawLock(ctx, t);
     this.drawFlippers(ctx);
     this.drawPlunger(ctx);
     this.drawBalls(ctx, 'floor');
+    this.drawSpinners(ctx, t);
     if (this.rampLayer) ctx.drawImage(this.rampLayer, 0, 0, TABLE_W, TABLE_H);
     this.drawRampLights(ctx, t);
     this.drawBalls(ctx, 'ramp');
@@ -363,6 +367,229 @@ export class Renderer {
         ctx.stroke();
       }
     });
+  }
+
+  private drawStandups(ctx: CanvasRenderingContext2D, t: number): void {
+    const e = this.engine;
+    const th = e.layout.theme;
+    e.standups.forEach((g, gi) => {
+      const groupFlash = this.flash(`standupGroup-${gi}`, t, 1.5);
+      const normal = v(Math.sin(g.angle), Math.cos(g.angle));
+      g.targets.forEach((c, i) => {
+        const lit = e.standupLit[gi]?.[i] ?? false;
+        const f = this.flash(`standup-${gi}-${i}`, t, 7);
+        const blink = groupFlash > 0.05 && Math.sin(t * 40) > 0 ? 1 : 0;
+        const on = Math.max(lit ? 1 : 0, blink, this.attract(t, gi * 3 + i, 9));
+        // insert light in front of the target
+        this.insert(ctx, v(c.x + normal.x * 0.75, c.y + normal.y * 0.75), 0.22, th.accent, on);
+        const pts = standupCorners(c, g.angle);
+        const wobble = f * 0.08;
+        ctx.save();
+        ctx.translate(-normal.x * wobble, -normal.y * wobble);
+        ctx.beginPath();
+        pts.forEach((p, j) => (j ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+        ctx.closePath();
+        const gr = ctx.createLinearGradient(pts[0].x, pts[0].y, pts[2].x, pts[2].y);
+        gr.addColorStop(0, '#ffffff');
+        gr.addColorStop(1, lit ? th.accent : hexA(th.accent, 0.55));
+        ctx.fillStyle = f > 0.3 ? '#ffffff' : gr;
+        ctx.fill();
+        ctx.lineWidth = 0.05;
+        ctx.strokeStyle = '#000';
+        ctx.stroke();
+        ctx.restore();
+        if (f > 0.03) {
+          ctx.globalCompositeOperation = 'lighter';
+          this.glow(ctx, c, 1.4, th.accent, f);
+          ctx.globalCompositeOperation = 'source-over';
+        }
+      });
+    });
+  }
+
+  private drawSpinners(ctx: CanvasRenderingContext2D, t: number): void {
+    const th = this.engine.layout.theme;
+    this.engine.spinners.forEach((sp, i) => {
+      const d = sp.def;
+      const dir = v(Math.cos(d.angle), Math.sin(d.angle));
+      const n = v(-dir.y, dir.x);
+      const depth = 0.07 + 0.55 * Math.abs(Math.sin(sp.angle));
+      const hw = d.width / 2 - 0.12;
+      const f = this.flash(`spinner-${i}`, t, 5);
+      // wire across the lane
+      ctx.beginPath();
+      ctx.moveTo(d.x - dir.x * (d.width / 2), d.y - dir.y * (d.width / 2));
+      ctx.lineTo(d.x + dir.x * (d.width / 2), d.y + dir.y * (d.width / 2));
+      ctx.lineWidth = 0.08;
+      ctx.strokeStyle = '#c9ced9';
+      ctx.stroke();
+      // plate, seen from above it narrows and widens as it turns
+      const side = Math.cos(sp.angle) >= 0 ? 1 : -1;
+      const off = side * depth * 0.5;
+      ctx.beginPath();
+      const a = v(d.x - dir.x * hw, d.y - dir.y * hw);
+      const b = v(d.x + dir.x * hw, d.y + dir.y * hw);
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.lineTo(b.x + n.x * off * 2, b.y + n.y * off * 2);
+      ctx.lineTo(a.x + n.x * off * 2, a.y + n.y * off * 2);
+      ctx.closePath();
+      const g = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
+      g.addColorStop(0, '#8d94a8');
+      g.addColorStop(0.5, f > 0.2 ? '#ffffff' : '#eef1f8');
+      g.addColorStop(1, '#8d94a8');
+      ctx.fillStyle = g;
+      ctx.fill();
+      ctx.lineWidth = 0.04;
+      ctx.strokeStyle = th.accent;
+      ctx.stroke();
+      if (f > 0.05) {
+        ctx.globalCompositeOperation = 'lighter';
+        this.glow(ctx, d, d.width * 0.9, th.accent, f * 0.5);
+        ctx.globalCompositeOperation = 'source-over';
+      }
+    });
+  }
+
+  private drawToys(ctx: CanvasRenderingContext2D, t: number): void {
+    const e = this.engine;
+    const th = e.layout.theme;
+    e.toys.forEach((toy, i) => {
+      if (toy.def.kind === 'bash' && toy.body) {
+        const d = toy.def as BashToyDef;
+        const p = toy.body.getPosition();
+        const f = this.flash(`toy-${i}`, t, 6);
+        const defeat = this.flash(`toyDefeat-${i}`, t, 1.2);
+        ctx.save();
+        ctx.translate(p.x + (f > 0.2 ? Math.sin(t * 90) * 0.08 : 0), p.y);
+        ctx.globalCompositeOperation = 'lighter';
+        this.glow(ctx, v(0, 0), 2.2, th.glow, 0.25 + f * 0.6 + defeat * 0.8);
+        ctx.globalCompositeOperation = 'source-over';
+        // shadow
+        ctx.fillStyle = 'rgba(0,0,0,0.45)';
+        roundRect(ctx, -0.95 + 0.15, -0.55 + 0.2, 1.9, 1.1, 0.35);
+        ctx.fill();
+        // horns
+        ctx.fillStyle = '#e9dcc0';
+        for (const sx of [-1, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(sx * 0.55, -0.45);
+          ctx.lineTo(sx * 0.95, -1.05);
+          ctx.lineTo(sx * 0.3, -0.5);
+          ctx.closePath();
+          ctx.fill();
+        }
+        // body
+        const g = ctx.createLinearGradient(0, -0.55, 0, 0.55);
+        g.addColorStop(0, f > 0.3 ? '#ffffff' : hexA(th.glow, 1));
+        g.addColorStop(1, '#3a0a06');
+        ctx.fillStyle = g;
+        roundRect(ctx, -0.95, -0.55, 1.9, 1.1, 0.35);
+        ctx.fill();
+        ctx.lineWidth = 0.08;
+        ctx.strokeStyle = th.accent;
+        ctx.stroke();
+        // eyes follow the ball
+        const ball = e.balls[0]?.body.getPosition();
+        const look = ball ? Math.atan2(ball.y - p.y, ball.x - p.x) : 0;
+        for (const sx of [-1, 1]) {
+          ctx.beginPath();
+          ctx.arc(sx * 0.38, -0.12, 0.18, 0, Math.PI * 2);
+          ctx.fillStyle = '#fff6c8';
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(sx * 0.38 + Math.cos(look) * 0.07, -0.12 + Math.sin(look) * 0.07, 0.08, 0, Math.PI * 2);
+          ctx.fillStyle = '#1a0000';
+          ctx.fill();
+        }
+        // teeth
+        ctx.fillStyle = '#fff6c8';
+        for (let k = -2; k <= 2; k++) {
+          ctx.beginPath();
+          ctx.moveTo(k * 0.14 - 0.06, 0.22);
+          ctx.lineTo(k * 0.14 + 0.06, 0.22);
+          ctx.lineTo(k * 0.14, 0.36);
+          ctx.closePath();
+          ctx.fill();
+        }
+        // health pips
+        const left = d.hitsToDefeat - toy.hits;
+        for (let k = 0; k < d.hitsToDefeat; k++) {
+          ctx.beginPath();
+          ctx.arc((k - (d.hitsToDefeat - 1) / 2) * 0.3, 0.85, 0.1, 0, Math.PI * 2);
+          ctx.fillStyle = k < left ? th.accent : 'rgba(255,255,255,0.15)';
+          ctx.fill();
+        }
+        ctx.font = `700 0.26px ${FONT}`;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = hexA(th.accent, 0.9);
+        ctx.fillText(d.name, 0, -0.72);
+        ctx.restore();
+      } else if (toy.def.kind === 'captive' && toy.body) {
+        const d = toy.def as CaptiveToyDef;
+        const f = this.flash(`captive-${i}`, t, 2);
+        const top = v(d.x, d.y - d.travel - 0.55);
+        this.insert(ctx, top, 0.42, th.accent, Math.max(f, this.attract(t, i, 3)), 'tri', Math.PI);
+        const p = toy.body.getPosition();
+        const r = BALL_R;
+        ctx.beginPath();
+        ctx.arc(p.x + 0.12, p.y + 0.18, r, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(0,0,0,0.45)';
+        ctx.fill();
+        const g = ctx.createRadialGradient(p.x - r * 0.35, p.y - r * 0.4, r * 0.05, p.x, p.y, r);
+        g.addColorStop(0, '#ffffff');
+        g.addColorStop(0.35, '#ffe7b0');
+        g.addColorStop(0.8, '#a2793a');
+        g.addColorStop(1, '#4a3415');
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+        ctx.fillStyle = g;
+        ctx.fill();
+      } else if (toy.def.kind === 'vortex') {
+        const d = toy.def as VortexToyDef;
+        const f = this.flash(`vortex-${i}`, t, 2);
+        ctx.save();
+        ctx.translate(d.x, d.y);
+        ctx.globalCompositeOperation = 'lighter';
+        this.glow(ctx, v(0, 0), d.r * 1.5, th.accent, 0.25 + f * 0.6);
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.rotate(-t * 3.2);
+        for (let arm = 0; arm < 4; arm++) {
+          ctx.beginPath();
+          for (let k = 0; k <= 20; k++) {
+            const rr = (k / 20) * d.r * 0.95;
+            const a = (arm / 4) * Math.PI * 2 + (k / 20) * 2.4;
+            ctx[k ? 'lineTo' : 'moveTo'](Math.cos(a) * rr, Math.sin(a) * rr);
+          }
+          ctx.lineWidth = 0.12;
+          ctx.strokeStyle = hexA(arm % 2 ? th.accent : th.neon, 0.55 + f * 0.45);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    });
+  }
+
+  private drawLock(ctx: CanvasRenderingContext2D, t: number): void {
+    const e = this.engine;
+    if (!e.layout.lock || !e.hasLock) return;
+    const s = e.layout.saucers[e.layout.lock.saucer];
+    if (!s) return;
+    const th = e.layout.theme;
+    const lit = e.lockLit ? (Math.sin(t * 10) > 0 ? 1 : 0.3) : this.attract(t, 0, 1) * 0.5;
+    const p = v(s.x, s.y + 1.35);
+    this.insert(ctx, p, 0.42, th.accent, Math.max(lit, this.flash('lock', t, 1.5)), 'arrow', 0);
+    ctx.font = `800 0.3px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = lit > 0.5 ? '#001018' : hexA(th.accent, 0.8);
+    ctx.fillText('LOCK', p.x, p.y + 0.2);
+    for (let k = 0; k < e.locksNeeded; k++) {
+      ctx.beginPath();
+      ctx.arc(p.x + (k - (e.locksNeeded - 1) / 2) * 0.42, p.y + 0.75, 0.14, 0, Math.PI * 2);
+      ctx.fillStyle = k < e.locks ? '#e6ecff' : 'rgba(255,255,255,0.15)';
+      ctx.fill();
+    }
   }
 
   private drawSaucers(ctx: CanvasRenderingContext2D, t: number): void {
@@ -599,6 +826,23 @@ export class Renderer {
       } else if (key.startsWith('lane-')) {
         at = v(e.layout.topLanes.xs[+key.slice(5)], e.layout.topLanes.y + 1);
         color = e.layout.theme.accent;
+      } else if (key.startsWith('standup-')) {
+        const [, g, i] = key.split('-');
+        at = e.standups[+g]?.targets[+i] ?? null;
+        color = e.layout.theme.accent;
+        n = 6;
+      } else if (key.startsWith('toy-') || key.startsWith('toyDefeat-')) {
+        const toy = e.toys[+key.split('-')[1]];
+        if (toy?.body) {
+          const p = toy.body.getPosition();
+          at = v(p.x, p.y);
+        }
+        n = key.startsWith('toyDefeat') ? 50 : 14;
+      } else if (key.startsWith('captive-')) {
+        const d = e.toys[+key.slice(8)]?.def;
+        if (d) at = v(d.x, d.y - (d as CaptiveToyDef).travel);
+        color = e.layout.theme.accent;
+        n = 20;
       } else if (key === 'jackpot' || key === 'multiball') {
         at = v(CX, 20);
         color = '#ffe35c';
@@ -648,6 +892,16 @@ export class Renderer {
 }
 
 // ===================================================================== static art
+
+function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
 
 function tracePoly(ctx: CanvasRenderingContext2D, pts: Pt[], close = false): void {
   ctx.beginPath();
@@ -708,6 +962,8 @@ export function drawFloor(ctx: CanvasRenderingContext2D, e: PinballEngine): void
   ctx.save();
   ctx.translate(CX, 30.6);
   ctx.font = `800 0.9px ${FONT}`;
+  const nameW = ctx.measureText(L.name.toUpperCase()).width;
+  if (nameW > 8.5) ctx.font = `800 ${(0.9 * 8.5) / nameW}px ${FONT}`;
   ctx.textAlign = 'center';
   ctx.fillStyle = hexA(th.accent, 0.18);
   ctx.fillText(L.name.toUpperCase(), 0, 0);
@@ -812,6 +1068,74 @@ export function drawFloor(ctx: CanvasRenderingContext2D, e: PinballEngine): void
     ctx.fillText(z.kind === 'outlane' ? 'OUT' : z.kind === 'inlane' ? 'RETURN' : '', 0, 0);
     ctx.restore();
   }
+  // stand-up group labels and bases
+  e.standups.forEach((g) => {
+    for (const c of g.targets) {
+      const pts = standupCorners(c, g.angle).map((p) => v(c.x + (p.x - c.x) * 1.2, c.y + (p.y - c.y) * 1.8));
+      tracePoly(ctx, pts, true);
+      ctx.fillStyle = 'rgba(0,0,0,0.55)';
+      ctx.fill();
+    }
+    if (g.label) {
+      const n = v(Math.sin(g.angle), Math.cos(g.angle));
+      const mid = g.targets[Math.floor(g.targets.length / 2)];
+      ctx.save();
+      ctx.translate(mid.x + n.x * 1.5, mid.y + n.y * 1.5);
+      const a = Math.atan2(g.targets[g.targets.length - 1].y - g.targets[0].y, g.targets[g.targets.length - 1].x - g.targets[0].x);
+      ctx.rotate(Math.abs(a) > Math.PI / 2 ? a + Math.PI : a);
+      ctx.font = `700 0.34px ${FONT}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = hexA(th.accent, 0.55);
+      ctx.fillText(g.label, 0, 0);
+      ctx.restore();
+    }
+  });
+  // spinner brackets
+  for (const sp of e.spinners) {
+    const d = sp.def;
+    const dir = v(Math.cos(d.angle), Math.sin(d.angle));
+    for (const k of [-1, 1]) {
+      ctx.beginPath();
+      ctx.arc(d.x + dir.x * k * (d.width / 2), d.y + dir.y * k * (d.width / 2), 0.12, 0, Math.PI * 2);
+      ctx.fillStyle = '#c9ced9';
+      ctx.fill();
+    }
+    ctx.font = `700 0.26px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = hexA(th.accent, 0.5);
+    ctx.fillText('SPIN', d.x, d.y + 1.0);
+  }
+  // toys: captive channel floor and vortex disc
+  for (const toy of e.toys) {
+    if (toy.def.kind === 'captive') {
+      const d = toy.def;
+      ctx.fillStyle = 'rgba(0,0,0,0.5)';
+      ctx.fillRect(d.x - 0.68, d.y - d.travel - 0.6, 1.36, d.travel + 1.2);
+    } else if (toy.def.kind === 'vortex') {
+      const d = toy.def;
+      ctx.beginPath();
+      ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+      const g = ctx.createRadialGradient(d.x, d.y, 0, d.x, d.y, d.r);
+      g.addColorStop(0, '#000');
+      g.addColorStop(1, hexA(th.accent, 0.25));
+      ctx.fillStyle = g;
+      ctx.fill();
+      ctx.lineWidth = 0.1;
+      ctx.strokeStyle = hexA(th.accent, 0.7);
+      ctx.stroke();
+    } else if (toy.def.kind === 'bash') {
+      const d = toy.def;
+      const dir = v(Math.cos(d.axis), Math.sin(d.axis));
+      tracePoly(ctx, [v(d.x - dir.x * (d.range + 1), d.y - dir.y * (d.range + 1)), v(d.x + dir.x * (d.range + 1), d.y + dir.y * (d.range + 1))]);
+      ctx.lineWidth = 0.3;
+      ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+      ctx.stroke();
+      ctx.lineWidth = 0.05;
+      ctx.strokeStyle = hexA(th.accent, 0.35);
+      ctx.stroke();
+    }
+  }
   // bumper bases
   for (const b of L.bumpers) {
     ctx.beginPath();
@@ -900,6 +1224,42 @@ function drawPattern(ctx: CanvasRenderingContext2D, pattern: string, neon: strin
       ctx.lineTo(x - r * 0.6, y);
       ctx.closePath();
       ctx.fill();
+    }
+  } else if (pattern === 'hex') {
+    ctx.lineWidth = 0.05;
+    const R = 0.9;
+    const h = Math.sqrt(3) * R;
+    for (let row = -1; row * h * 0.5 < TABLE_H + 2; row++) {
+      for (let col = -1; col * R * 1.5 < TABLE_W + 2; col++) {
+        const cx = col * R * 1.5;
+        const cy = row * h + (col % 2 ? h / 2 : 0);
+        ctx.strokeStyle = hexA(rnd() > 0.85 ? accent : neon, 0.08 + rnd() * 0.06);
+        ctx.beginPath();
+        for (let k = 0; k <= 6; k++) {
+          const a = (k / 6) * Math.PI * 2;
+          ctx[k ? 'lineTo' : 'moveTo'](cx + Math.cos(a) * R * 0.92, cy + Math.sin(a) * R * 0.92);
+        }
+        ctx.stroke();
+      }
+    }
+  } else if (pattern === 'gears') {
+    for (let i = 0; i < 14; i++) {
+      const cx = rnd() * TABLE_W;
+      const cy = rnd() * TABLE_H;
+      const r = 0.8 + rnd() * 2.2;
+      const teeth = Math.round(r * 7);
+      ctx.strokeStyle = hexA(i % 3 ? neon : accent, 0.1 + rnd() * 0.06);
+      ctx.lineWidth = 0.07;
+      ctx.beginPath();
+      for (let k = 0; k <= teeth * 4; k++) {
+        const a = (k / (teeth * 4)) * Math.PI * 2;
+        const rr = r * (Math.floor(k / 2) % 2 ? 1 : 0.88);
+        ctx[k ? 'lineTo' : 'moveTo'](cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
+      }
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 0.35, 0, Math.PI * 2);
+      ctx.stroke();
     }
   } else {
     // runes

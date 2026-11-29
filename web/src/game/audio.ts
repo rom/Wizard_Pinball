@@ -1,4 +1,5 @@
 import type { SoundName } from './engine';
+import { Music } from './music';
 
 type Ctx = AudioContext;
 
@@ -12,8 +13,14 @@ export class SoundFx {
   private master: GainNode | null = null;
   private noiseBuf: AudioBuffer | null = null;
   private lastPlayed: Partial<Record<SoundName, number>> = {};
+  private music: Music | null = null;
+  private musicWanted = false;
+  private musicIntensity = 1;
+  private musicKey = 0;
   muted = false;
   volume = 0.7;
+  musicEnabled = true;
+  musicVolume = 0.5;
 
   unlock(): void {
     if (!this.ctx) {
@@ -33,6 +40,8 @@ export class SoundFx {
       this.noiseBuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
       const d = this.noiseBuf.getChannelData(0);
       for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      this.music = new Music(this.ctx, this.master, this.noiseBuf);
+      this.syncMusic();
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume();
   }
@@ -45,6 +54,46 @@ export class SoundFx {
   setVolume(v: number): void {
     this.volume = v;
     this.applyVolume();
+  }
+
+  // ------------------------------------------------------------ music
+  setMusic(enabled: boolean, volume: number): void {
+    this.musicEnabled = enabled;
+    this.musicVolume = volume;
+    this.syncMusic();
+  }
+
+  /** Start (or keep) the soundtrack playing. `restart` rewinds to bar one. */
+  playMusic(restart = false): void {
+    this.musicWanted = true;
+    if (restart) this.music?.rewind();
+    this.syncMusic();
+  }
+
+  stopMusic(): void {
+    this.musicWanted = false;
+    this.syncMusic();
+  }
+
+  setMusicIntensity(level: number): void {
+    if (level === this.musicIntensity) return;
+    this.musicIntensity = level;
+    this.music?.setIntensity(level);
+  }
+
+  setMusicKey(semitones: number): void {
+    this.musicKey = semitones;
+    this.music?.setKey(semitones);
+  }
+
+  private syncMusic(): void {
+    const m = this.music;
+    if (!m) return;
+    m.setKey(this.musicKey);
+    m.setIntensity(this.musicIntensity);
+    m.setVolume(this.musicVolume, this.musicEnabled);
+    if (this.musicWanted && this.musicEnabled) m.start();
+    else m.stop();
   }
 
   private applyVolume(): void {
@@ -195,6 +244,38 @@ export class SoundFx {
         break;
       case 'outlane':
         this.tone('sawtooth', 440, 220, 0.3, 0.15);
+        break;
+      case 'standup':
+        this.tone('square', 1046, 784, 0.07, 0.22);
+        this.noise(0.03, 0.25, 2200, 2);
+        break;
+      case 'standupGroup':
+        this.notes([659, 784, 988, 1319], 0.06, 'triangle', 0.26, 0.15);
+        break;
+      case 'spinner':
+        this.tone('square', 2400 + Math.random() * 300, 1800, 0.025, 0.08 * k);
+        break;
+      case 'toyHit':
+        this.tone('sawtooth', 110, 55, 0.25, 0.35);
+        this.noise(0.12, 0.4, 500, 0.8, 0, 'lowpass');
+        break;
+      case 'toyDefeat':
+        this.tone('sawtooth', 220, 40, 0.9, 0.3);
+        this.notes([392, 494, 587, 784, 988], 0.09, 'square', 0.2, 0.2);
+        break;
+      case 'captive':
+        this.tone('sine', 1568, 1568, 0.25, 0.3);
+        this.tone('sine', 2093, 2093, 0.3, 0.2, 0.08);
+        break;
+      case 'vortex':
+        this.tone('sine', 200, 900, 0.35, 0.15 * k);
+        break;
+      case 'lock':
+        this.tone('square', 196, 98, 0.35, 0.3);
+        this.notes([392, 523, 659], 0.1, 'triangle', 0.22, 0.2);
+        break;
+      case 'lockLit':
+        this.notes([880, 1175, 880, 1175], 0.07, 'square', 0.15, 0.1);
         break;
     }
   }
