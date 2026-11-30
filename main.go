@@ -26,6 +26,9 @@ import (
 	"github.com/rom/wizard_pinball/web"
 )
 
+// version is set at build time (-ldflags "-X main.version=v1.2.3"); see `make release`.
+var version = "dev"
+
 type config struct {
 	addr   string
 	port   int
@@ -35,6 +38,8 @@ type config struct {
 	trustProxy bool
 	// healthcheck probes /api/health on addr:port and exits instead of serving.
 	healthcheck bool
+	// showVersion prints the version and exits.
+	showVersion bool
 }
 
 func envOr(key, dflt string) string {
@@ -63,6 +68,7 @@ func parseFlags(args []string) (config, error) {
 	fsFlags.StringVar(&c.static, "static", "", "serve the front-end from this directory instead of the embedded build")
 	fsFlags.BoolVar(&c.trustProxy, "trust-proxy", defTrust, "rate-limit by the client IP in X-Forwarded-For / X-Real-IP (only behind a reverse proxy that sets them)")
 	fsFlags.BoolVar(&c.healthcheck, "healthcheck", false, "check that a server on -addr/-port answers /api/health, then exit 0 (healthy) or 1")
+	fsFlags.BoolVar(&c.showVersion, "version", false, "print the version and exit")
 	fsFlags.Usage = func() {
 		fmt.Fprintf(fsFlags.Output(), "Usage: wizard_pinball [flags]\n\nServes the Wizard Pinball game in the browser.\n\nFlags:\n")
 		fsFlags.PrintDefaults()
@@ -82,7 +88,7 @@ func newMux(scoreAPI *scores.API, roomAPI *rooms.API, static fs.FS) *http.ServeM
 	roomAPI.Register(mux)
 	mux.HandleFunc("/api/health", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"status":"ok"}`))
+		_, _ = fmt.Fprintf(w, `{"status":"ok","version":%q}`, version)
 	})
 	files := http.FileServerFS(static)
 	mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -140,6 +146,10 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
+	if cfg.showVersion {
+		fmt.Println("wizard_pinball", version)
+		return nil
+	}
 	if cfg.healthcheck {
 		return healthcheck(healthURL(cfg.addr, cfg.port))
 	}
@@ -188,7 +198,7 @@ func run(args []string) error {
 	if host == "" || host == "0.0.0.0" || host == "::" {
 		host = "localhost"
 	}
-	log.Printf("Wizard Pinball listening on %s – open http://%s/", ln.Addr(), net.JoinHostPort(host, strconv.Itoa(ln.Addr().(*net.TCPAddr).Port)))
+	log.Printf("Wizard Pinball %s listening on %s – open http://%s/", version, ln.Addr(), net.JoinHostPort(host, strconv.Itoa(ln.Addr().(*net.TCPAddr).Port)))
 	if cfg.data != "" {
 		log.Printf("high scores stored in %s", cfg.data)
 	}

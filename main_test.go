@@ -85,3 +85,10 @@ func TestHealthcheck(t *testing.T) {
 		t.Error("expected failure for non-200 response")
 	}
 }
+
+func TestVersionFlag(t *testing.T) {
+	c, err := parseFlags([]string{"-version"})
+	if err != nil || !c.showVersion {
+		t.Fatalf("want showVersion, got %+v, %v", c, err)
+	}
+}

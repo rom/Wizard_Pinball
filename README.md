@@ -107,6 +107,18 @@ All ten tables, each shown in the 2D top-down view and in 3D. The 3D column alte
 - **Pause** freezes everything. Resuming never causes a physics jump.
 - Works with a keyboard, mouse or touch screen. Tested in Chrome; built to run in current Chrome and Safari.
 
+## Download
+
+Ready-made binaries for **Linux, macOS and Windows** (x86-64 and ARM64) are on the [Releases page](https://github.com/rom/Wizard_Pinball/releases). Each archive holds one self-contained program with the game built in – no Node.js, Go or anything else to install:
+
+```bash
+tar xzf wizard_pinball-v1.0.0-linux-amd64.tar.gz
+cd wizard_pinball-v1.0.0-linux-amd64
+./wizard_pinball
+```
+
+Then open <http://127.0.0.1:8080>. On Windows, unzip and run `wizard_pinball.exe`. The binaries are not code-signed: on macOS run `xattr -d com.apple.quarantine wizard_pinball` once (or right-click → Open); on Windows choose *More info → Run anyway*. `wizard_pinball -version` prints the version. What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
+
 ## Quick start
 
 Requirements: **Go 1.22+**, **Node.js 20+** with npm, and `make`.
@@ -342,8 +354,16 @@ Other targets:
 | `make test`      | Go vet and unit tests, plus headless TypeScript physics and rules tests |
 | `make typecheck` | TypeScript type check |
 | `make lint`      | gofmt check plus type check |
+| `make release`   | Release archives for all platforms into `dist/` (`VERSION=v1.2.3`) |
 | `make clean`     | Remove build output |
 | `make help`      | List all targets |
+
+### Making a release
+
+1. Add a section for the new version at the top of `CHANGELOG.md` (`## v1.2.3 – date`).
+2. Publish: push a tag (`git tag v1.2.3 && git push origin v1.2.3`), or in GitHub open **Actions → Release → Run workflow** and enter the version.
+
+The **Release** workflow (`.github/workflows/release.yml`) builds and tests everything, cross-compiles the six archives with `scripts/release.sh`, writes `SHA256SUMS`, and publishes the GitHub release with the changelog section as its notes. `make release VERSION=v1.2.3` builds the same archives locally into `dist/`.
 
 ### Project layout
 
