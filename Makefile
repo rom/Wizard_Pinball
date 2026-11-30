@@ -5,6 +5,7 @@
 #   make dev        hot-reloading front-end + API server for development
 #   make test       Go + TypeScript tests
 #   make docker-run build and run the Docker image (see docs/DEPLOY.md)
+#   make release    release archives for all platforms in dist/ (VERSION=v1.2.3)
 #
 # Examples:
 #   make run PORT=9000
@@ -15,13 +16,14 @@ PORT ?= 8080
 DATA ?= data/highscores.json
 BIN  ?= bin/wizard_pinball
 IMAGE ?= wizard-pinball
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 
 WEB_DIR := web
 WEB_SRC := $(shell find $(WEB_DIR)/src -type f 2>/dev/null) $(WEB_DIR)/index.html $(WEB_DIR)/package.json $(WEB_DIR)/vite.config.ts
 GO_SRC  := $(shell find . -name '*.go' -not -path './web/node_modules/*' 2>/dev/null) go.mod
 
 .DEFAULT_GOAL := build
-.PHONY: all build deps web run dev test test-go test-web typecheck lint fmt clean distclean help docker-build docker-run
+.PHONY: all build deps web run dev test test-go test-web typecheck lint fmt clean distclean help docker-build docker-run release
 
 all: build
 
@@ -44,7 +46,7 @@ build: $(BIN) ## Build the server binary (embeds the front-end)
 
 $(BIN): $(WEB_DIR)/dist/index.html $(GO_SRC)
 	@mkdir -p $(dir $(BIN))
-	go build -trimpath -o $(BIN) .
+	go build -trimpath -ldflags "-X main.version=$(VERSION)" -o $(BIN) .
 
 run: build ## Build and run the game server (ADDR, PORT, DATA)
 	./$(BIN) -addr $(ADDR) -port $(PORT) -data $(DATA)
@@ -79,8 +81,11 @@ docker-build: ## Build the Docker image (IMAGE, default wizard-pinball)
 docker-run: docker-build ## Run the image on PORT with high scores in the pinball-data volume
 	docker run --rm -it -p $(PORT):8080 -v pinball-data:/data --name wizard-pinball $(IMAGE)
 
-clean: ## Remove build output (bin/ and web/dist)
-	rm -rf bin
+release: web ## Build release archives for all platforms into dist/ (VERSION=v1.2.3)
+	scripts/release.sh $(VERSION)
+
+clean: ## Remove build output (bin/, dist/ and web/dist)
+	rm -rf bin dist
 	find $(WEB_DIR)/dist -mindepth 1 -maxdepth 1 ! -name .keep -exec rm -rf {} +
 
 distclean: clean ## Also remove web/node_modules
