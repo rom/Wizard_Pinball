@@ -478,6 +478,7 @@ export class GameController {
     const rebuild = next.tableId !== this.settings.tableId || next.difficulty !== this.settings.difficulty;
     if (rebuild) this.overrides = null;
     const newView = next.view !== this.settings.view || next.style3d !== this.settings.style3d || next.quality3d !== this.settings.quality3d;
+    const newLang = next.language !== this.settings.language;
     if (next.quality3d !== this.settings.quality3d) this.suggest2D = false;
     this.settings = next;
     this.sound.setMuted(next.muted);
@@ -488,7 +489,7 @@ export class GameController {
     } else {
       // rules are read live from the settings object
       Object.assign(this.engine.settings, next, this.overrides ?? {});
-      if (newView) this.createRenderer();
+      if (newView || newLang) this.createRenderer(); // the table has words painted on it
     }
     this.publish();
   }

@@ -1,4 +1,4 @@
-import { detectLang } from '../i18n';
+import { detectLang, t } from '../i18n';
 import type { Action, Difficulty, DifficultyPreset, Settings } from './types';
 
 export const DIFFICULTIES: Difficulty[] = ['superEasy', 'easy', 'normal', 'hard', 'superHard', 'insane'];
@@ -254,7 +254,6 @@ export function keyLabel(code: string): string {
     ArrowRight: '→',
     ArrowUp: '↑',
     ArrowDown: '↓',
-    Space: 'Space',
     Slash: '/',
     Backslash: '\\',
     Period: '.',
@@ -268,6 +267,7 @@ export function keyLabel(code: string): string {
     Backquote: '`',
     Escape: 'Esc',
   };
+  if (code === 'Space') return t('key.space');
   if (map[code]) return map[code];
   if (code.startsWith('Key')) return code.slice(3);
   if (code.startsWith('Digit')) return code.slice(5);

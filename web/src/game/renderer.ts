@@ -1,4 +1,6 @@
 import { BALL_R, CX, OUTER_RIGHT, PF_RIGHT, SHOOTER, TABLE_H, TABLE_W, archY, mirror, v } from './geometry';
+import { t as tr } from '../i18n';
+import { tableLabel, toyName } from '../i18n/messages';
 import type { PinballEngine } from './engine';
 import { laneGuides, standupCorners, targetCorners } from './tables';
 import type { BashToyDef, CaptiveToyDef, Pt, TableLayout, VortexToyDef } from './types';
@@ -286,8 +288,8 @@ export class Renderer {
     ctx.fillStyle = sa > 0.3 ? '#2a0000' : 'rgba(255,120,120,0.6)';
     ctx.font = `700 0.22px ${FONT}`;
     ctx.textAlign = 'center';
-    ctx.fillText('SHOOT', L.shootAgain.x, L.shootAgain.y - 0.08);
-    ctx.fillText('AGAIN', L.shootAgain.x, L.shootAgain.y + 0.18);
+    ctx.fillText(tr('field.shoot'), L.shootAgain.x, L.shootAgain.y - 0.08);
+    ctx.fillText(tr('field.again'), L.shootAgain.x, L.shootAgain.y + 0.18);
   }
 
   private drawSlings(ctx: CanvasRenderingContext2D, t: number): void {
@@ -552,7 +554,7 @@ export class Renderer {
         ctx.font = `700 0.26px ${FONT}`;
         ctx.textAlign = 'center';
         ctx.fillStyle = hexA(th.accent, 0.9);
-        ctx.fillText(d.name, 0, -0.72);
+        ctx.fillText(toyName(d.name), 0, -0.72);
         ctx.restore();
       } else if (toy.def.kind === 'captive' && toy.body) {
         const d = toy.def as CaptiveToyDef;
@@ -612,7 +614,7 @@ export class Renderer {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = lit > 0.5 ? '#001018' : hexA(th.accent, 0.8);
-    ctx.fillText('LOCK', p.x, p.y + 0.2);
+    ctx.fillText(tr('field.lock'), p.x, p.y + 0.2);
     for (let k = 0; k < e.locksNeeded; k++) {
       ctx.beginPath();
       ctx.arc(p.x + (k - (e.locksNeeded - 1) / 2) * 0.42, p.y + 0.75, 0.14, 0, Math.PI * 2);
@@ -1124,7 +1126,7 @@ export function drawFloor(ctx: CanvasRenderingContext2D, e: PinballEngine): void
     ctx.translate(z.at.x, z.at.y + 2.4);
     ctx.rotate(-Math.PI / 2);
     ctx.fillStyle = hexA(z.kind === 'outlane' ? '#ff6b6b' : z.kind === 'inlane' ? th.accent : '#7dff9a', 0.5);
-    ctx.fillText(z.kind === 'outlane' ? 'OUT' : z.kind === 'inlane' ? 'RETURN' : '', 0, 0);
+    ctx.fillText(z.kind === 'outlane' ? tr('field.out') : z.kind === 'inlane' ? tr('field.return') : '', 0, 0);
     ctx.restore();
   }
   // stand-up group labels and bases
@@ -1146,7 +1148,7 @@ export function drawFloor(ctx: CanvasRenderingContext2D, e: PinballEngine): void
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = hexA(th.accent, 0.55);
-      ctx.fillText(g.label, 0, 0);
+      ctx.fillText(tableLabel(g.label), 0, 0);
       ctx.restore();
     }
   });
@@ -1163,7 +1165,7 @@ export function drawFloor(ctx: CanvasRenderingContext2D, e: PinballEngine): void
     ctx.font = `700 0.26px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.fillStyle = hexA(th.accent, 0.5);
-    ctx.fillText('SPIN', d.x, d.y + 1.0);
+    ctx.fillText(tr('field.spin'), d.x, d.y + 1.0);
   }
   // toys: captive channel floor and vortex disc
   for (const toy of e.toys) {
@@ -1466,7 +1468,7 @@ export function drawRamps(ctx: CanvasRenderingContext2D, e: PinballEngine): void
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = hexA('#ffffff', 0.55);
-      ctx.fillText(r.label, 0, 0);
+      ctx.fillText(tableLabel(r.label), 0, 0);
       ctx.restore();
     }
   }

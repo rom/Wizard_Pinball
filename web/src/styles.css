@@ -2124,14 +2124,46 @@ input[type='range'] {
 }
 
 /* ---------------------------------------------------------------- menu extras */
-.menu-top {
+/* language flags: the outermost thing in the top right corner, above the dialogs */
+.lang-flags {
+  position: fixed;
+  top: calc(10px + env(safe-area-inset-top));
+  right: calc(10px + env(safe-area-inset-right));
+  z-index: 70;
   display: flex;
-  justify-content: flex-end;
+  gap: 6px;
 }
 
-.seg.lang button {
-  font-size: 12px;
-  padding: 4px 10px;
+.lang-flags button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  opacity: 0.55;
+}
+
+.lang-flags svg {
+  display: block;
+  width: 28px;
+  height: 20px;
+  border-radius: 3px;
+}
+
+.lang-flags button:hover,
+.lang-flags button:focus-visible,
+.lang-flags button[aria-checked='true'] {
+  opacity: 1;
+}
+
+.lang-flags button[aria-checked='true'] svg {
+  outline: 2px solid #fff;
+}
+
+.topbar {
+  padding-right: calc(92px + env(safe-area-inset-right));
 }
 
 .card-badge.custom {
@@ -2337,4 +2369,24 @@ input[type='range'] {
 
 .landscape-phone button.touch-side {
   flex: 0 0 clamp(64px, 12vw, 120px);
+}
+
+/* room for the language flags where a dialog or the menu reaches the corner */
+@media (max-width: 940px) {
+  .with-flags .modal-head {
+    padding-right: calc(92px + env(safe-area-inset-right));
+  }
+  .overlay.menu,
+  .overlay.gameover {
+    padding-top: calc(50px + env(safe-area-inset-top));
+  }
+}
+
+@media (max-width: 600px) {
+  .topbar {
+    padding-right: 10px;
+  }
+  .with-flags .topbar {
+    padding-right: calc(84px + env(safe-area-inset-right));
+  }
 }
