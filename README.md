@@ -83,7 +83,7 @@ All ten tables, each shown in the 2D top-down view and in 3D. The 3D column alte
 - **Stats and achievements:** lifetime stats (games, play time, bumpers, ramps, jackpots, missions…) and 22 achievements, saved on the device; unlocks pop up as you play and on the game-over screen.
 - **Table editor:** start from any table or a blank one, drag bumpers, posts, saucers, spinners, stand-ups, toys and upper flippers around, toggle ramps, pick a theme, check the layout with a bot test, then save, play and share it as a code.
 - **How-to-play tutorial:** a short seven-step walkthrough on the first visit, available again from Help and Settings.
-- **Languages:** English and **Swedish (Svenska)**; picked from the browser language and switchable on the main menu or in Settings.
+- **Languages:** English and **Swedish (Svenska)**; picked from the browser language and switchable with the flags in the top right corner or in Settings.
 - **Gamepad and vibration:** play with any standard controller; bumpers, drains, tilts and jackpots rumble the gamepad or vibrate the phone.
 - **Phones and tablets:** portrait layout with a big touch bar, a landscape layout with flipper buttons beside the table, full-screen mode, full-screen dialogs, and an installable web-app manifest.
 - **Attract mode:** like an arcade machine, the table plays a silent demo game behind the menu. After 20 seconds without input it goes full screen with "Press Start".
@@ -297,7 +297,7 @@ Rooms live in the server's memory and disappear after 30 minutes without activit
 
 ### Languages
 
-The interface, game messages, missions and achievements are available in **English** and **Swedish**. The language follows the browser on the first visit and can be switched on the main menu (top right) or in **Settings → Gameplay**. Numbers are formatted for the language (1,234,567 / 1 234 567). Translations live in `web/src/i18n/` as flat key → text dictionaries; to add a language, copy `sv.ts`, translate it and register it in `i18n/index.ts` (a test checks that every key and `{placeholder}` is present).
+The interface, game messages, missions and achievements are available in **English** and **Swedish**. The language follows the browser on the first visit and can be switched with the flags in the top right corner (hidden during play) or in **Settings → Gameplay**. Numbers are formatted for the language (1,234,567 / 1 234 567). Translations live in `web/src/i18n/` as flat key → text dictionaries; to add a language, copy `sv.ts`, translate it and register it in `i18n/index.ts` (a test checks that every key and `{placeholder}` is present).
 
 ### Table editor
 

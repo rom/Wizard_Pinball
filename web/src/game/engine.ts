@@ -1,3 +1,4 @@
+import { fmt, t as tr } from '../i18n';
 import { Body, Box, Chain, Circle, Contact, Edge, Fixture, Polygon, PrismaticJoint, Settings as PlanckSettings, Vec2, World } from 'planck';
 import {
   ARCH,
@@ -1150,7 +1151,7 @@ export class PinballEngine {
     this.addRaw(pts);
     this.bonus += bonusAdd;
     if (at) {
-      this.popups.push({ x: at.x, y: at.y, text: pts.toLocaleString('en-US'), color, born: this.time });
+      this.popups.push({ x: at.x, y: at.y, text: fmt(pts), color, born: this.time });
       if (this.popups.length > 30) this.popups.shift();
     }
     return pts;
@@ -1797,7 +1798,7 @@ export class PinballEngine {
         this.missionEvent('spinners');
         this.flashes[`spinner-${i}`] = this.time;
         const pts = this.award(BASE_POINTS.spinner, null, '#fff', 20);
-        if (pts > 0 && sp.revs % 5 === 0) this.popups.push({ x: sp.def.x, y: sp.def.y - 1, text: `SPIN ${sp.revs}`, color: this.layout.theme.accent, born: this.time });
+        if (pts > 0 && sp.revs % 5 === 0) this.popups.push({ x: sp.def.x, y: sp.def.y - 1, text: `${tr('field.spin')} ${sp.revs}`, color: this.layout.theme.accent, born: this.time });
         this.hooks.sound('spinner', 0.5);
       }
     });

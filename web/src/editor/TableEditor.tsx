@@ -18,6 +18,7 @@ import { ConfirmDialog, ExportDialog, ImportDialog, TablesDialog } from './Edito
 import { EditorPreview, type Marker } from './EditorPreview';
 import { ColorField, SliderField, TextField, Toggle } from './fields';
 import { historyReducer, initHistory } from './history';
+import { errorText } from '../i18n/messages';
 import { type EditorKey, te, teMaybe } from './i18n';
 import {
   type AddKind,
@@ -231,7 +232,7 @@ export function TableEditor(props: TableEditorProps) {
       setStatus(te('savedAt', { name: clean.name }));
       return clean;
     } catch (err) {
-      setStatus(te('saveFailed', { error: err instanceof Error ? err.message : String(err) }));
+      setStatus(te('saveFailed', { error: err instanceof Error ? errorText(err.message) : String(err) }));
       return null;
     }
   };

@@ -1,8 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { TableImportError, exportTable, exportTableJson, importTable } from '../game/customTables';
+import { exportTable, exportTableJson, importTable } from '../game/customTables';
 import { TABLES } from '../game/tables';
 import type { TableLayout } from '../game/types';
 import { Modal } from '../ui/Modal';
+import { errorText } from '../i18n/messages';
 import { te } from './i18n';
 
 export function ConfirmDialog({ message, confirmLabel, onConfirm, onCancel }: { message: string; confirmLabel: string; onConfirm: () => void; onCancel: () => void }) {
@@ -182,7 +183,7 @@ export function ImportDialog({ onImport, onClose }: { onImport: (l: TableLayout)
     try {
       onImport(importTable(s));
     } catch (err) {
-      setError(err instanceof TableImportError || err instanceof Error ? err.message : String(err));
+      setError(err instanceof Error ? errorText(err.message) : String(err));
     }
   };
   return (

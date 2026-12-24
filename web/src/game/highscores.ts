@@ -1,4 +1,5 @@
 import { t } from '../i18n';
+import { errorText } from '../i18n/messages';
 import type { Difficulty } from './types';
 
 export interface ScoreEntry {
@@ -134,7 +135,7 @@ export async function submitGlobal(entry: ScoreEntry, session: string | null, pl
     });
     if (!r.ok) {
       const err = (await r.json().catch(() => ({}))) as { error?: string };
-      return { ok: false, reason: err.error ?? t('go.refused', { status: r.status }) };
+      return { ok: false, reason: err.error ? errorText(err.error) : t('go.refused', { status: r.status }) };
     }
     const data = (await r.json()) as { rank: number; entries: ScoreEntry[] };
     return { ok: true, rank: data.rank, entries: data.entries };

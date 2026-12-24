@@ -14,6 +14,7 @@ import { Backbox, useHud } from './ui/Backbox';
 import { DailyPanel } from './ui/DailyPanel';
 import { GameOver } from './ui/GameOver';
 import { HighScores } from './ui/HighScores';
+import { LangFlags } from './ui/LangFlags';
 import { Logo, Emblem } from './ui/Logo';
 import { Modal } from './ui/Modal';
 import { OnlineDialog, OnlineScoreboard, useOnlineRoom } from './ui/Online';
@@ -22,8 +23,8 @@ import { SettingsPanel } from './ui/SettingsPanel';
 import { StatsPanel } from './ui/StatsPanel';
 import { TablePreview } from './ui/TablePreview';
 import { Tutorial, tutorialSeen } from './ui/Tutorial';
-import { LANGUAGES, fmt, setLang, t, tMaybe } from './i18n';
-import type { Lang, TKey } from './i18n';
+import { fmt, setLang, t, tMaybe } from './i18n';
+import type { TKey } from './i18n';
 import { messageText } from './i18n/messages';
 
 type ModalKind = 'settings' | 'scores' | 'help' | 'online' | 'stats' | 'daily' | 'tutorial' | 'editor' | null;
@@ -385,6 +386,7 @@ export default function App() {
       const structural = next.tableId !== settings.tableId || next.difficulty !== settings.difficulty;
       setSettings(next);
       saveSettings(next);
+      setLang(next.language); // the table is repainted at once
       controller.applySettings(next);
       if (structural) {
         setGameOverScores(null);
@@ -443,25 +445,19 @@ export default function App() {
     onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
   });
 
-  const langSelect = (
-    <div className="seg lang" role="group" aria-label={t('menu.language')}>
-      {LANGUAGES.map((l) => (
-        <button key={l.id} lang={l.id} className={settings.language === l.id ? 'active' : ''} aria-pressed={settings.language === l.id} onClick={() => updateSettings({ ...settings, language: l.id as Lang })}>
-          {l.label}
-        </button>
-      ))}
-    </div>
-  );
+  // the flags would cover the table and its buttons during play
+  const showFlags = !inGame || hud.paused || modal !== null || gameOverScores !== null;
 
   const viewName = (v: '2d' | '3d') => v.toUpperCase();
 
   return (
     <div
-      className={`app theme-${table.theme.pattern} ${settings.reduceMotion ? 'reduce-motion' : ''} ${settings.highContrast ? 'high-contrast' : ''} ${settings.largeText ? 'large-text' : ''} ${coarse ? 'touch' : ''} ${landscapePhone ? 'landscape-phone' : ''} ${inGame ? 'in-game' : ''}`}
+      className={`app theme-${table.theme.pattern} ${settings.reduceMotion ? 'reduce-motion' : ''} ${settings.highContrast ? 'high-contrast' : ''} ${settings.largeText ? 'large-text' : ''} ${coarse ? 'touch' : ''} ${landscapePhone ? 'landscape-phone' : ''} ${inGame ? 'in-game' : ''} ${showFlags ? 'with-flags' : ''}`}
       style={{ ['--neon' as string]: table.theme.neon, ['--accent' as string]: table.theme.accent, ['--glow' as string]: table.theme.glow }}>
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
         {settings.announce ? announcement : ''}
       </div>
+      {showFlags && <LangFlags lang={settings.language} onLang={(language) => updateSettings({ ...settings, language })} />}
       <header className="topbar">
         <button className="brand" onClick={() => (inGame ? openModal('help') : setMenuOpen(true))} aria-label="Wizard Pinball">
           <Emblem size={26} className="brand-emblem" />
@@ -634,9 +630,6 @@ export default function App() {
       {onMenu && !attractFull && (
         <div className="overlay menu">
           <div className="panel menu-panel">
-            <div className="menu-top">
-              {langSelect}
-            </div>
             <h1 className="logo">
               <Logo layout="stacked" />
             </h1>

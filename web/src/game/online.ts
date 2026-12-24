@@ -11,6 +11,8 @@
  * else receives through onFrame() and watches live, and ends each turn with
  * endTurn().
  */
+import { t } from '../i18n';
+import { errorText } from '../i18n/messages';
 import type { Frame } from './spectate';
 import type { Difficulty } from './types';
 
@@ -70,11 +72,11 @@ async function api<T>(path: string, body: unknown): Promise<T> {
       body: JSON.stringify(body),
     });
   } catch {
-    throw new NetworkError('Cannot reach the game server.');
+    throw new NetworkError(t('on.cannotReach'));
   }
   if (!r.ok) {
     const err = (await r.json().catch(() => ({}))) as { error?: string };
-    throw new Error(err.error ? err.error.charAt(0).toUpperCase() + err.error.slice(1) : `Server error (${r.status})`);
+    throw new Error(err.error ? errorText(err.error) : t('on.serverError', { status: r.status }));
   }
   return r.status === 204 ? (undefined as T) : ((await r.json()) as T);
 }

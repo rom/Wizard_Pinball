@@ -2,6 +2,10 @@
 
 All notable changes to Wizard Pinball. Each version's section is used as the GitHub release notes by `.github/workflows/release.yml`.
 
+## Unreleased
+
+- **Language flags**: two flags in the top right corner switch between English and Swedish on every screen outside active play.
+
 ## v1.0.0 – 2026-11-30
 
 The first release of **Wizard Pinball**: a browser pinball game with a Go server that has the whole web front-end built in. Download the archive for your system, unpack it and run `wizard_pinball`, then open <http://127.0.0.1:8080>.
